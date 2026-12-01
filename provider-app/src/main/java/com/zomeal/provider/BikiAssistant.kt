@@ -43,6 +43,7 @@ import kotlin.math.roundToInt
     var practice by remember { mutableStateOf(false) }
     var recipe by remember { mutableStateOf(false) }
     var shopping by remember { mutableStateOf(false) }
+    var summary by remember { mutableStateOf(false) }
     var dailyStock by remember { mutableStateOf(false) }
     var dailyAction by remember { mutableStateOf("") }
     var stockStep by remember { mutableStateOf<Int?>(null) }
@@ -76,7 +77,7 @@ import kotlin.math.roundToInt
         }
     }
     if (menu) BikiTaskChooser(onClose={if(!loading)menu=false},onTask={task->
-        if(!loading){menu=false;when(task){"OPEN","CLOSE"->{dailyAction=task;dailyStock=true};"PURCHASE"->expense=true;"RECIPE"->recipe=true}}
+        if(!loading){menu=false;when(task){"SUMMARY"->summary=true;"OPEN","CLOSE"->{dailyAction=task;dailyStock=true};"PURCHASE"->expense=true;"RECIPE"->recipe=true}}
     }) {
             if (!repository.voiceConfigured) Text("Preview build: microphone testing works, but AI submission is not connected yet.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
             message?.let { Text(it, fontSize = 12.sp) }
@@ -108,6 +109,7 @@ import kotlin.math.roundToInt
     if (practice) BikiPracticeDialog(onClose={practice=false})
     if (recipe) BikiRecipeSheet(repository,onClose={recipe=false},startWithVoice=true)
     if (shopping) BikiShoppingSheet(repository,onClose={shopping=false})
+    if (summary) BikiKitchenSummary(repository,onClose={summary=false},onAction={task->summary=false;when(task){"PLAN"->shopping=true;"HISTORY"->{dailyAction="";dailyStock=true};"OPEN","CLOSE"->{dailyAction=task;dailyStock=true};"PURCHASE"->expense=true}})
     if (dailyStock) BikiDailyStockSheet(repository,onClose={dailyStock=false},onSaved=onSaved,initialAction=dailyAction)
     if (stockStep != null && book != null) KitchenReviewDialog(book!!, repository = repository, initialVoiceStep = stockStep,
         onDismiss = { stockStep = null; book = null }, onSave = { payload, done ->

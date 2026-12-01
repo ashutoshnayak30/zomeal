@@ -170,7 +170,7 @@ private fun Context.voiceActivity(): ComponentActivity? = when (this) {
             } } }
         ) { padding -> Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!repository.voiceConfigured) Text("BIKI recording preview: AI is not connected. You can test the microphone, but cannot submit this recording. Nothing will be uploaded or saved.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-            Text(if(mode=="RECIPE") "Say ingredients and raw quantities for one batch." else if(quantityOnly||reuseOpeningPrices) "Say each item and how much is left. No prices needed for matching opening items." else if(stock) "Say each item, quantity and its total purchase cost." else "Say what you bought, how much, and the total cost. Say ‘per kg’ for a unit price.",fontSize=15.sp,color=Color(0xFF63746A))
+            Text(if(mode=="RECIPE") "Say raw ingredients, batch quantities, how many people they feed and any purchase prices. Say ‘per kg’ for a unit price, or ‘total’ for a batch cost." else if(quantityOnly||reuseOpeningPrices) "Say each item and how much is left. No prices needed for matching opening items." else if(stock) "Say each item, quantity and its total purchase cost." else "Say what you bought, how much, and the total cost. Say ‘per kg’ for a unit price.",fontSize=15.sp,color=Color(0xFF63746A))
             if(reuseOpeningPrices&&openingPrices.isEmpty())Text("No item-level opening prices available. Older reports saved only a total. Record opening items once and save the stock check to remember their prices.",fontSize=12.sp,color=Color(0xFF865C00))
             Surface(shape = RoundedCornerShape(22.dp), color = Color(0xFFE4F3E9)) {
                 Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -228,7 +228,9 @@ private fun Context.voiceActivity(): ComponentActivity? = when (this) {
                                     next.put(JSONObject().put("item", r.optString("item")).put("category", r.optString("category"))
                                         .put("quantity", if (r.isNull("quantity")) "" else r.optString("quantity")).put("unit", r.optString("unit"))
                                         .put("amount", if (r.isNull("amount_paise")) "" else BigDecimal(r.getLong("amount_paise")).movePointLeft(2).toPlainString())
-                                        .put("issues", r.optJSONArray("issues") ?: JSONArray()))
+                                        .put("issues", r.optJSONArray("issues") ?: JSONArray())
+                                        .put("serves_people",r.opt("serves_people")?:JSONObject.NULL)
+                                        .put("quantity_state",r.opt("quantity_state")?:JSONObject.NULL))
                                 }
                                 for(i in 0 until next.length())applyOpeningPrice(next.getJSONObject(i))
                                 draft = next.toString(); checked = false

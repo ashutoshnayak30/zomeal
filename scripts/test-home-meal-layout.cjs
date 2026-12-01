@@ -1,0 +1,20 @@
+// Source-level layout guardrails; this does not replace on-device visual testing.
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const source = fs.readFileSync('app/src/main/java/com/zomeal/app/MainActivity.kt', 'utf8');
+const card = source.split('private fun DailyMealCard(')[1].split('private fun CompactMacro')[0];
+const rail = source.split('private fun HomeMenuDateRail(')[1].split('private fun DailyMealCard')[0];
+assert.match(source, /Column\(Modifier\.fillMaxWidth\(\)\.padding\(horizontal = 18\.dp\), verticalArrangement = Arrangement\.spacedBy\(18\.dp\)\)/);
+assert.match(card, /ApprovedDishImage\(choice/);
+assert.match(card, /align\(Alignment\.CenterEnd\)/);
+assert.match(card, /shape = CircleShape/);
+assert.match(card, /canEdit && status in setOf\("SCHEDULED", "CONFIRMED", "PENDING"\)/);
+for (const status of ['DELIVERED', 'OUT_FOR_DELIVERY', 'PREPARING', 'PACKING', 'READY', 'PAUSED', 'CANCELLED']) assert.ok(card.includes(status));
+for (const action of ['onReview', 'onCancel', 'onChange']) assert.ok(card.includes('onClick = ' + action));
+assert.match(card, /Schedule unavailable/);
+assert.match(rail, /LocalDate\.parse\(todayIso\)/);
+assert.match(rail, /plusDays\(offset\.toLong\(\)\)/);
+assert.match(rail, /onViewDate\(date\.toString\(\)\)/);
+assert.match(rail, /width\(48\.dp\)/);
+assert.match(source, /initialDate = weeklyMenuInitialDate/);
+console.log('PASS: stacked cards, approved photos, live statuses, preserved actions and weekly navigation guardrails');

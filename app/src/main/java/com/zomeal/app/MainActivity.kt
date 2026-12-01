@@ -665,7 +665,7 @@ private fun ProviderListScreen() {
 
     // Re-query Supabase whenever the customer returns to Zomeal. Admin-approved
     // provider edits therefore appear without clearing app data or signing in again.
-    val activity = LocalContext.current as? ComponentActivity
+    val activity = androidx.activity.compose.LocalActivity.current as? ComponentActivity
     DisposableEffect(activity, signupComplete, requestedPincode) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME && signupComplete && marketplaceRepository.configured) {
@@ -1980,8 +1980,11 @@ private fun providerMealSlot(rawMenu: String, dayIndex: Int, slot: String): Prov
                         item.optString("id")
                     )
                 }
-                "CARB" -> carbs += name
-                else -> included += name
+                "CARB" -> carbs += offeredBaseAlternatives(name).ifEmpty { listOf(name) }
+                else -> name.substringBefore(" · Portions:").split(',').map(String::trim).filter(String::isNotBlank).forEach { side ->
+                    val alternatives = offeredBaseAlternatives(side)
+                    if (alternatives.isEmpty()) included += side else carbs += alternatives
+                }
             }
         }
         ProviderMealSlot(mains.distinctBy { it.name }, carbs.distinct(), included.distinct())
@@ -2660,15 +2663,11 @@ private fun formatIsoDate(value: String?): String = value
     ?.let { SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH).format(it) }
     ?: "Unavailable"
 
-private fun subscriptionDaysRemaining(subscription: PersistedSubscription?): Int {
-    val end = subscription?.endDate
-        ?.let { runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(it)?.time }.getOrNull() }
-        ?: return 0
-    val today = Calendar.getInstance().apply {
-        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-    }.timeInMillis
-    return (((end - today) / 86_400_000L) + 1L).coerceAtLeast(0L).toInt()
-}
+private fun subscriptionDaysRemaining(subscription: PersistedSubscription?): Int =
+    PlanDisplay.remaining(subscription?.startDate, subscription?.endDate)
+
+private fun subscriptionStatusLabel(subscription: PersistedSubscription?): String =
+    PlanDisplay.status(subscription?.status, subscription?.startDate, subscription?.endDate)
 
 @Composable
 private fun ReviewHeader(onBack: () -> Unit) {
@@ -3934,7 +3933,7 @@ private fun WhatsNextSection() {
 @Composable
 private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Unit, onChangePincode:(String)->Unit, onLogout: () -> Unit) {
     val context=LocalContext.current.applicationContext
-    val hostActivity = LocalContext.current as? androidx.activity.ComponentActivity
+    val hostActivity = androidx.activity.compose.LocalActivity.current as? androidx.activity.ComponentActivity
     var resumed by remember { mutableIntStateOf(0) }
     var homeNow by remember { mutableStateOf(System.currentTimeMillis()) }
     DisposableEffect(hostActivity) {
@@ -3964,6 +3963,7 @@ private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Un
     var showDailyMenuChange by remember { mutableStateOf(false) }
     var showPauseScreen by remember { mutableStateOf(false) }
     var showFullWeeklyMenu by remember { mutableStateOf(false) }
+    var weeklyMenuInitialDate by remember { mutableStateOf<String?>(null) }
     var showSubscribedProviderDetails by remember { mutableStateOf(false) }
     var showBalancePayment by remember { mutableStateOf(false) }
     var mealExperiences by remember { mutableStateOf<List<CustomerMealExperience>>(emptyList()) }
@@ -3982,7 +3982,8 @@ private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Un
     }
     fun persistedMeal(date:String,slot:String):SavedCustomerMeal? = persistedSubscription?.dailyMeals
         ?.firstOrNull { it.serviceDate==date && it.mealSlot.equals(slot,true) && it.itemName.isNotBlank() }
-        ?.let { SavedCustomerMeal(it.itemName,"",it.photoPath) }
+        ?.let { meal -> SavedCustomerMeal(meal.itemName,
+            meal.sideText.orEmpty().split(" · ").firstOrNull { side -> side.lowercase() in setOf("rice","roti","paratha","chapati","chapatti","puri","poori") }.orEmpty(),meal.photoPath) }
     fun persistedWeeklyMeal(dayIndex:Int,slot:String):SavedCustomerMeal? {
         val rows=persistedSubscription?.weeklyMenu?:return null
         for(index in 0 until rows.length()){
@@ -4043,6 +4044,12 @@ private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Un
     fun experience(slot:String) = mealExperiences.firstOrNull { it.subscriptionId == persistedSubscription?.id && it.serviceDate == displayedDate && it.mealSlot.equals(slot,true) }
     fun mealStatus(slot:String) = experience(slot)?.status ?: persistedSubscription?.dailyMeals?.firstOrNull { it.serviceDate == displayedDate && it.mealSlot.equals(slot,true) }?.status
 
+    val scheduledMeals = persistedSubscription?.dailyMeals.orEmpty().map { meal ->
+        val latest = mealExperiences.firstOrNull { it.mealId == meal.id && it.subscriptionId == persistedSubscription?.id }
+        NextMealDisplay(meal.serviceDate, meal.mealSlot.uppercase(Locale.US), latest?.itemName?.ifBlank { meal.itemName } ?: meal.itemName, (latest?.status ?: meal.status).uppercase(Locale.US))
+    }
+    val nextMeal = MealFlowDisplay.next(scheduledMeals, todayIso)
+
     val reviewableMeal=mealExperiences.firstOrNull{it.providerId==provider.id&&it.status=="DELIVERED"&&it.rating==null}
     val displayedDelivery=mealExperiences.firstOrNull{
         it.subscriptionId==persistedSubscription?.id&&it.serviceDate==todayIso&&it.deliveryPersonName.isNotBlank()&&it.deliveryPersonPhone.isNotBlank()&&it.status in setOf("SCHEDULED","CONFIRMED","PREPARING","PACKING","READY","OUT_FOR_DELIVERY")
@@ -4069,6 +4076,7 @@ private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Un
             tomorrowDinner = homeDinnerChoice.name,
             tomorrowLunchCarb = homeLunchCarb,
             tomorrowDinnerCarb = homeDinnerCarb,
+            initialDate = weeklyMenuInitialDate,
             onBack = { showFullWeeklyMenu = false },
             onEditTomorrow = { slot -> selectedMeal = slot; showFullWeeklyMenu = false; showDailyMenuChange = true },
             onPauseMeals = { showFullWeeklyMenu = false; showPauseScreen = true }
@@ -4079,11 +4087,19 @@ private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Un
     if (showPauseScreen) {
         PauseMealsScreen(
             onBack = { showPauseScreen = false },
-            onConfirm = { dates,slot,summary,group ->
+            onConfirm = { dates,slot,_,group,done ->
                 val subscriptionId=persistedSubscription?.id.orEmpty()
-                if(subscriptionId.isBlank())pauseSummary="Your active subscription could not be found."
-                else repository.pauseMealGroup(subscriptionId,dates,slot,group){result,error->pauseSummary=if(error!=null)"Pause was not saved: $error" else "$summary · ${result?.optInt("updated_meals")?:0} meals updated"}
-                showPauseScreen = false
+                if(subscriptionId.isBlank()) done("Your subscription could not be found. Return home and refresh.")
+                else repository.pauseMealGroup(subscriptionId,dates,slot,group) { result,error ->
+                    val updated = result?.takeIf { it.has("updated_meals") && !it.isNull("updated_meals") }?.optInt("updated_meals")
+                    val failure = error ?: MealFlowDisplay.pauseError(updated)
+                    done(failure)
+                    if (failure == null) {
+                        pauseSummary = "$updated meal(s) paused. Check Orders for the exact dates and slots."
+                        repository.activeSubscription { refreshed,_ -> if(refreshed != null) CustomerSubscriptionStore.current = refreshed }
+                        showPauseScreen = false
+                    }
+                }
             }
         )
         return
@@ -4097,17 +4113,29 @@ private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Un
             currentChoice = if (changeTargetsTomorrow) { if (selectedMeal == "Lunch") homeLunchChoice else homeDinnerChoice } else { if (selectedMeal == "Lunch") todayLunchChoice else todayDinnerChoice },
             currentCarb = if (changeTargetsTomorrow) { if (selectedMeal == "Lunch") homeLunchCarb else homeDinnerCarb } else { if (selectedMeal == "Lunch") todayLunchCarb else todayDinnerCarb },
             onBack = { showDailyMenuChange = false },
-            onSave = { choice, carb ->
-                if (changeTargetsTomorrow) {
+            onSave = { choice, carb, completed ->
+                val targetDate=if(changeTargetsTomorrow)tomorrowIso else todayIso
+                val mealId=persistedSubscription?.dailyMeals?.firstOrNull{it.serviceDate==targetDate&&it.mealSlot.equals(selectedMeal,true)}?.id
+                if(mealId.isNullOrBlank() || choice.id.isBlank()) completed("Your scheduled meal could not be found. Refresh and try again.")
+                else repository.changeDailyMealWithBase(mealId, choice.id, carb) { result, error ->
+                if (error == null) {
+                    val sides = result?.optJSONArray("side_dishes") ?: JSONArray()
+                    val sideText = (0 until sides.length()).map { sides.getJSONObject(it).optString("name") }.joinToString(" · ")
+                    CustomerSubscriptionStore.current = CustomerSubscriptionStore.current?.let { subscription ->
+                        subscription.copy(dailyMeals = subscription.dailyMeals.map { meal ->
+                            if (meal.id == mealId) meal.copy(itemId=choice.id,itemName=choice.name,photoPath=choice.photoPath,sideText=sideText) else meal
+                        })
+                    }
+                }
+                if (error == null && changeTargetsTomorrow) {
                     if (selectedMeal == "Lunch") { homeLunchChoice = choice; homeLunchCarb = carb; CustomerMenuStore.lunches[tomorrowIndex] = SavedCustomerMeal(choice.name, carb) }
                     else { homeDinnerChoice = choice; homeDinnerCarb = carb; CustomerMenuStore.dinners[tomorrowIndex] = SavedCustomerMeal(choice.name, carb) }
-                } else {
+                } else if (error == null) {
                     if (selectedMeal == "Lunch") { todayLunchChoice = choice; todayLunchCarb = carb; CustomerMenuStore.lunches[todayIndex] = SavedCustomerMeal(choice.name, carb) }
                     else { todayDinnerChoice = choice; todayDinnerCarb = carb; CustomerMenuStore.dinners[todayIndex] = SavedCustomerMeal(choice.name, carb) }
                 }
-                val targetDate=if(changeTargetsTomorrow)tomorrowIso else todayIso
-                val mealId=persistedSubscription?.dailyMeals?.firstOrNull{it.serviceDate==targetDate&&it.mealSlot.equals(selectedMeal,true)}?.id
-                if(!mealId.isNullOrBlank()&&choice.id.isNotBlank())repository.changeDailyMeal(mealId,choice.id){_,error->if(error!=null)pauseSummary="Menu update was not saved: $error"}
+                completed(error)
+                }
             }
         )
         return
@@ -4170,6 +4198,26 @@ private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Un
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             item { SubscriberHeader(provider, onNotifications = { showNotificationsScreen = true }, onWallet = { showWalletScreen = true }) }
+            item {
+                Surface(Modifier.fillMaxWidth().padding(horizontal = 18.dp), color = Color.White, shape = RoundedCornerShape(18.dp), shadowElevation = 2.dp) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("Next scheduled meal", color = BrandDark, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        if (nextMeal == null) {
+                            Text("No upcoming meal is shown in your current schedule.", color = Ink, fontSize = 14.sp)
+                            Text("Check Orders or your plan before expecting a delivery.", color = Muted, fontSize = 12.sp)
+                        } else {
+                            Text("${formatIsoDate(nextMeal.date)} · ${nextMeal.slot.lowercase().replaceFirstChar { it.uppercase() }}", color = Ink, fontWeight = FontWeight.SemiBold)
+                            Text(nextMeal.name.ifBlank { "Menu not yet available" }, color = Ink)
+                            Text(nextMeal.status.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }, color = BrandDark)
+                            Text("Delivery time is not confirmed on this screen.", color = Muted, fontSize = 12.sp)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { selectedNav = 2 }) { Text("View orders") }
+                            OutlinedButton(onClick = { showPauseScreen = true }) { Text("Pause meals") }
+                        }
+                    }
+                }
+            }
             walletPaise?.takeIf { it < 50000L }?.let { amount ->
                 item { Surface(Modifier.fillMaxWidth().padding(horizontal = 18.dp), color = Color(0xFFFFF5E8), shape = RoundedCornerShape(16.dp)) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -4182,9 +4230,10 @@ private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Un
                 } }
             }
             pauseSummary?.let { summary -> item { PausedSubscriptionBanner(summary) { pauseSummary = null } } }
-            item { TodayMenuHeader(showTomorrow = showingTomorrowMenu, date = homeMenuDate) { showFullWeeklyMenu = true } }
+            item { TodayMenuHeader(showTomorrow = showingTomorrowMenu, date = homeMenuDate) { weeklyMenuInitialDate = null; showFullWeeklyMenu = true } }
+            item { HomeMenuDateRail(todayIso, displayedDate) { date -> weeklyMenuInitialDate = date; showFullWeeklyMenu = true } }
             item {
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     if ((persistedSubscription?.packageKind ?: CustomerMenuStore.packageKind) != "DINNER_ONLY") {
                         DailyMealCard(
                             slot = "Lunch",
@@ -4194,7 +4243,7 @@ private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Un
                             canEdit = showingTomorrowMenu || homeHour < 8,
                             meal = (if (showingTomorrowMenu) homeLunchChoice else todayLunchChoice).name,
                             sides = mealSides(if(showingTomorrowMenu) tomorrowIso else todayIso,"LUNCH",(listOf(if (showingTomorrowMenu) homeLunchCarb else todayLunchCarb) + (if (showingTomorrowMenu) tomorrowLunchMenu.included else todayLunchMenu.included)).filter { it.isNotBlank() }.joinToString(" · ")),
-                            accent = Color(0xFF16834A),
+                            accent = Color(0xFFCF6500),
                             choice = if (showingTomorrowMenu) homeLunchChoice else todayLunchChoice,
                             onCancel = {
                                 selectedMeal = "Lunch"
@@ -4202,7 +4251,7 @@ private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Un
                                 else pauseSummary = "Lunch cancellation closed at 8:00 AM. Today's lunch is already finalized."
                             },
                             onChange = { selectedMeal = "Lunch"; showDailyMenuChange = true },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                     if ((persistedSubscription?.packageKind ?: CustomerMenuStore.packageKind) != "LUNCH_ONLY") {
@@ -4222,7 +4271,7 @@ private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Un
                                 else pauseSummary = "Dinner cancellation closed at 6:00 PM. Today's dinner is already finalized."
                             },
                             onChange = { selectedMeal = "Dinner"; showDailyMenuChange = true },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
@@ -5080,7 +5129,7 @@ private fun MyPlanHero(provider: Provider,onProviderDetails:()->Unit) {
 @Composable
 private fun PlanTimelineCard(subscription: PersistedSubscription?) {
     Surface(Modifier.fillMaxWidth().padding(horizontal = 18.dp), color = Mist, shape = RoundedCornerShape(17.dp)) {
-        Row(Modifier.padding(vertical = 13.dp)) { ReviewPlanFact(Icons.Outlined.EventAvailable, "Start date", formatIsoDate(subscription?.startDate), Modifier.weight(1f)); ReviewDivider(); ReviewPlanFact(Icons.Outlined.Event, "End date", formatIsoDate(subscription?.endDate), Modifier.weight(1f)); ReviewDivider(); ReviewPlanFact(Icons.Outlined.LocalShipping, "Status", subscription?.status?.replace('_',' ')?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "Unavailable", Modifier.weight(1f)) }
+        Row(Modifier.padding(vertical = 13.dp)) { ReviewPlanFact(Icons.Outlined.EventAvailable, "Start date", formatIsoDate(subscription?.startDate), Modifier.weight(1f)); ReviewDivider(); ReviewPlanFact(Icons.Outlined.Event, "End date", formatIsoDate(subscription?.endDate), Modifier.weight(1f)); ReviewDivider(); ReviewPlanFact(Icons.Outlined.LocalShipping, "Status", subscriptionStatusLabel(subscription), Modifier.weight(1f)) }
     }
 }
 
@@ -5158,15 +5207,18 @@ private fun DailyMenuChangeScreen(
     currentChoice: MenuChoice,
     currentCarb: String,
     onBack: () -> Unit,
-    onSave: (MenuChoice, String) -> Unit
+    onSave: (MenuChoice, String, (String?) -> Unit) -> Unit
 ) {
     val isLunch = slot == "Lunch"
-    val choices = if (isLunch) lunchChoices else dinnerChoices
-    val carbOptions = if (isLunch) listOf("Rice", "Roti") else listOf("Roti", "Paratha", "Puri")
     val openingHour = if (isLunch) 15 else 23
     val closingHour = if (isLunch) 8 else 18
     val currentHour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
     val targetTomorrow = if (isLunch) currentHour >= 15 else currentHour >= 22
+    val targetCalendar = Calendar.getInstance().apply { if (targetTomorrow) add(Calendar.DAY_OF_YEAR, 1) }
+    val targetDayIndex = (targetCalendar.get(Calendar.DAY_OF_WEEK) + 5) % 7
+    val offeredMenu = providerMealSlot(provider.weeklyMenu, targetDayIndex, slot.uppercase())
+    val choices = offeredMenu.mainCourses
+    val carbOptions = offeredMenu.carbs
     val changeAllowed = if (targetTomorrow) currentHour >= openingHour else currentHour < closingHour
     val openingLabel = if (isLunch) "3:00 PM" else "11:00 PM"
     val closingLabel = if (isLunch) "8:00 AM" else "6:00 PM"
@@ -5174,10 +5226,12 @@ private fun DailyMenuChangeScreen(
     val targetLabel = remember(targetTomorrow) { SimpleDateFormat("EEE, dd MMM", Locale.ENGLISH).format(Calendar.getInstance().apply { if (targetTomorrow) add(Calendar.DAY_OF_YEAR, 1) }.time) }
     val timingLabel = if (targetTomorrow) "opens after $openingLabel" else "change before $closingLabel"
     var selectedChoice by remember(slot, currentChoice) { mutableStateOf(currentChoice) }
-    var selectedCarb by remember(slot, currentCarb) { mutableStateOf(currentCarb) }
+    var selectedCarb by remember(slot, currentCarb) { mutableStateOf(currentCarb.takeIf { it in carbOptions } ?: carbOptions.firstOrNull().orEmpty()) }
+    var saving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
     var showCutoffPopup by remember { mutableStateOf(!changeAllowed) }
     var showSavedPopup by remember { mutableStateOf(false) }
-    val providerAllowsCarbChanges = true
+    val providerAllowsCarbChanges = carbOptions.size > 1
     BackHandler(onBack = onBack)
 
     Scaffold(
@@ -5185,7 +5239,11 @@ private fun DailyMenuChangeScreen(
         bottomBar = {
             Surface(modifier = Modifier.navigationBarsPadding(), color = Color.White, shadowElevation = 8.dp) {
                 Button(
-                    onClick = { if (changeAllowed) { onSave(selectedChoice, selectedCarb); showSavedPopup = true } else showCutoffPopup = true },
+                    enabled = !saving && choices.any { it.id == selectedChoice.id } && (carbOptions.isEmpty() || selectedCarb in carbOptions),
+                    onClick = { if (changeAllowed) {
+                        saving = true; saveError = null
+                        onSave(selectedChoice, selectedCarb) { error -> saving = false; saveError = error; showSavedPopup = error == null }
+                    } else showCutoffPopup = true },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp).height(50.dp),
                     shape = RoundedCornerShape(15.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = BrandDark, disabledContainerColor = Border)
@@ -5195,6 +5253,7 @@ private fun DailyMenuChangeScreen(
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
             item { DailyMenuChangeHeader(slot, timingLabel, targetLabel, targetTomorrow, onBack) }
+            if (saveError != null) item { Text(saveError.orEmpty(), color = Color(0xFFB3261E), modifier = Modifier.padding(horizontal = 18.dp)) }
             item { DailyChangeStatusCard(slot, if (targetTomorrow) openingLabel else closingLabel, changeAllowed, targetTomorrow, provider.name) }
             item { MenuTargetSelectionCard(slot, currentChoice, currentCarb, targetTitle) }
             item { Text("Choose an alternate main course", color = Ink, fontSize = CustomerTypeScale.BodyLarge, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 18.dp)) }
@@ -5209,7 +5268,7 @@ private fun DailyMenuChangeScreen(
                 }
             }
             item { DailyAccompanimentSection(slot, selectedCarb, carbOptions, providerAllowsCarbChanges, changeAllowed, onLocked = { showCutoffPopup = true }) { selectedCarb = it } }
-            item { DailyFixedItemsCard(if (isLunch) listOf("Dal", "Salad", "Achar") else listOf("Dal", "Seasonal side", "Achar")) }
+            item { DailyFixedItemsCard(offeredMenu.included) }
             item { DailyTargetChangeSummary(slot, selectedChoice.name, selectedCarb, targetLabel, targetTitle) }
         }
     }
@@ -5300,16 +5359,22 @@ private fun DailyMenuChangeScreen(
 }
 
 @Composable
-private fun PauseMealsScreen(onBack: () -> Unit, onConfirm: (List<String>,String,String,String) -> Unit) {
+private fun PauseMealsScreen(onBack: () -> Unit, onConfirm: (List<String>,String,String,String,(String?) -> Unit) -> Unit) {
+    var submitting by remember { mutableStateOf(false) }
+    var submitError by remember { mutableStateOf<String?>(null) }
     val pauseContext = LocalContext.current
     val pauseRepository = remember { SupabaseCustomerRepository(pauseContext) }
     var guestCheckDone by remember { mutableStateOf(false) }
     var guestCheckError by remember { mutableStateOf<String?>(null) }
+    var guestCheckRetry by remember { mutableStateOf(0) }
     var hasGuests by remember { mutableStateOf(false) }
     var pauseGroup by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(guestCheckRetry) {
+        guestCheckDone = false
+        guestCheckError = null
         pauseRepository.guestMenu(CustomerSubscriptionStore.current?.id.orEmpty()) { result, error ->
-            guestCheckError = error; guestCheckDone = true
+            guestCheckError = error ?: if (result?.optJSONArray("items") == null) "Guest meal information was not returned." else null
+            guestCheckDone = true
             val rows = result?.optJSONArray("items") ?: org.json.JSONArray()
             hasGuests = (0 until rows.length()).any { index ->
                 val guests = rows.getJSONObject(index).optJSONArray("guests") ?: org.json.JSONArray()
@@ -5321,20 +5386,20 @@ private fun PauseMealsScreen(onBack: () -> Unit, onConfirm: (List<String>,String
     val selectedDays = remember { mutableStateListOf<Int>().apply { add(1) } }
     var slot by remember { mutableStateOf("Both") }
     var showConfirm by remember { mutableStateOf(false) }
-    val dateFormatter = remember { SimpleDateFormat("dd MMM", Locale.ENGLISH) }
-    val fullFormatter = remember { SimpleDateFormat("EEE, dd MMM yyyy", Locale.ENGLISH) }
-    val isoFormatter = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
-    fun calendarFor(offset: Int) = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, offset) }
+    val dateFormatter = remember { SimpleDateFormat("dd MMM", Locale.ENGLISH).apply { timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata") } }
+    val fullFormatter = remember { SimpleDateFormat("EEE, dd MMM yyyy", Locale.ENGLISH).apply { timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata") } }
+    val isoFormatter = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata") } }
+    fun calendarFor(offset: Int) = Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Kolkata")).apply { add(Calendar.DAY_OF_YEAR, offset) }
     val firstDate = selectedDays.minOrNull()?.let { fullFormatter.format(calendarFor(it).time) }.orEmpty()
     val lastDate = selectedDays.maxOrNull()?.let { fullFormatter.format(calendarFor(it).time) }.orEmpty()
-    BackHandler(onBack = onBack)
+    BackHandler { if (!submitting) onBack() }
 
     Scaffold(
         containerColor = Color(0xFFFAFCFA),
         bottomBar = {
             Surface(modifier = Modifier.navigationBarsPadding(), color = Color.White, shadowElevation = 9.dp) {
                 Button(
-                    onClick = { showConfirm = true }, enabled = selectedDays.isNotEmpty() && guestCheckDone && guestCheckError == null && pauseGroup.isNotBlank(),
+                    onClick = { submitError = null; showConfirm = true }, enabled = !submitting && selectedDays.isNotEmpty() && guestCheckDone && guestCheckError == null && pauseGroup.isNotBlank(),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp).height(50.dp),
                     shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = BrandDark)
                 ) { Icon(Icons.Outlined.PauseCircle, null, modifier = Modifier.size(17.dp)); Spacer(Modifier.width(7.dp)); Text("Review Pause Request", fontSize = CustomerTypeScale.Caption, fontWeight = FontWeight.ExtraBold) }
@@ -5342,12 +5407,16 @@ private fun PauseMealsScreen(onBack: () -> Unit, onConfirm: (List<String>,String
         }
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-            item { PauseMealsHeader(onBack) }
+            item { PauseMealsHeader { if (!submitting) onBack() } }
             item { PausePlanStatusCard() }
             item { PauseQuickDuration(selectedDays) }
             item { PauseDateCalendar(selectedDays, dateFormatter) }
             item { PauseMealSlotCard(slot) { slot = it } }
-            guestCheckError?.let { item { Text("Could not check guest meals: $it. Reopen this screen to retry.", color = Color.Red, modifier = Modifier.padding(18.dp)) } }
+            if (!guestCheckDone) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 18.dp), color = Brand) }
+            guestCheckError?.let { message -> item { Column(Modifier.padding(horizontal = 18.dp)) {
+                Text("Could not check guest meals: $message", color = Color(0xFFB3261E), fontSize = CustomerTypeScale.Caption)
+                TextButton(onClick = { guestCheckRetry++ }) { Text("Retry", color = BrandDark) }
+            } } }
             if(hasGuests) item {
                 Column(Modifier.padding(horizontal = 18.dp)) {
                     Text("You have guest meals. Which should pause?", fontSize = 14.sp)
@@ -5362,12 +5431,18 @@ private fun PauseMealsScreen(onBack: () -> Unit, onConfirm: (List<String>,String
     }
 
     if (showConfirm) AlertDialog(
-        onDismissRequest = { showConfirm = false },
+        onDismissRequest = { if (!submitting) showConfirm = false },
         icon = { Icon(Icons.Outlined.PauseCircle, null, tint = Brand) },
         title = { Text("Pause ${when(pauseGroup) { "GUESTS" -> "guest meals"; "BOTH" -> "your + guest meals"; else -> "your meals" }}?", fontWeight = FontWeight.ExtraBold) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Pause $slot meals on ${selectedDays.size} selected date${if (selectedDays.size == 1) "" else "s"}?", color = Ink, fontSize = CustomerTypeScale.Compact, fontWeight = FontWeight.Bold); Text(if (firstDate == lastDate) firstDate else "$firstDate to $lastDate", color = BrandDark, fontSize = CustomerTypeScale.Caption); Text("No meals will be delivered for the selected slots. Eligible unused meal credits remain available according to your provider’s pause policy.", color = Muted, fontSize = CustomerTypeScale.Caption) } },
-        confirmButton = { Button(onClick = { showConfirm = false; onConfirm(selectedDays.map{isoFormatter.format(calendarFor(it).time)},slot,"$slot meals paused on ${selectedDays.size} selected date${if (selectedDays.size == 1) "" else "s"} from ${dateFormatter.format(calendarFor(selectedDays.minOrNull() ?: 1).time)}",pauseGroup) }, colors = ButtonDefaults.buttonColors(containerColor = BrandDark)) { Text("Confirm Pause", fontSize = CustomerTypeScale.Caption) } },
-        dismissButton = { TextButton(onClick = { showConfirm = false }) { Text("Go back", color = Muted, fontSize = CustomerTypeScale.Caption) } }
+        text = { Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Pause $slot meals on ${selectedDays.size} selected date${if (selectedDays.size == 1) "" else "s"}?", color = Ink, fontSize = CustomerTypeScale.Compact, fontWeight = FontWeight.Bold); Text(selectedDays.sorted().joinToString("\n") { fullFormatter.format(calendarFor(it).time) }, color = BrandDark, fontSize = CustomerTypeScale.Caption); Text("Only eligible scheduled meals will be paused after the server confirms. Already charged meals are not changed by this request. No refund or plan extension is promised here.", color = Muted, fontSize = CustomerTypeScale.Caption); submitError?.let { Text(it, color = Color(0xFFB3261E), fontSize = CustomerTypeScale.Caption) } } },
+        confirmButton = { Button(enabled = !submitting, onClick = {
+            submitting = true; submitError = null
+            onConfirm(selectedDays.sorted().map { isoFormatter.format(calendarFor(it).time) }, slot, "", pauseGroup) { error ->
+                submitting = false; submitError = error
+                if (error == null) showConfirm = false
+            }
+        }, colors = ButtonDefaults.buttonColors(containerColor = BrandDark)) { Text(if(submitting) "Saving..." else "Confirm Pause") } },
+        dismissButton = { TextButton(enabled = !submitting, onClick = { showConfirm = false }) { Text("Go back", color = Muted, fontSize = CustomerTypeScale.Caption) } }
     )
 }
 
@@ -5385,7 +5460,7 @@ private fun PauseMealsScreen(onBack: () -> Unit, onConfirm: (List<String>,String
     val planLabel = if(subscription?.durationDays==7)"Weekly" else if(subscription?.durationDays==30)"Monthly" else "${subscription?.durationDays ?: 0}-day"
     val mealLabel = when(kind){"LUNCH_ONLY"->"Lunch only";"DINNER_ONLY"->"Dinner only";else->"Lunch + Dinner"}
     Surface(Modifier.fillMaxWidth().padding(horizontal = 18.dp), color = Color.White, shape = RoundedCornerShape(18.dp), shadowElevation = 2.dp) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) { Surface(color = Brand, shape = CircleShape) { Icon(Icons.Outlined.CalendarMonth, null, tint = Color.White, modifier = Modifier.padding(10.dp).size(19.dp)) }; Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { Text("${subscription?.providerName ?: "Meal provider"} · $planLabel plan", color = Ink, fontSize = CustomerTypeScale.Caption, fontWeight = FontWeight.ExtraBold); Text("$mealLabel · ${subscriptionDaysRemaining(subscription)} days remaining", color = Muted, fontSize = CustomerTypeScale.Caption) }; Surface(color = Mist, shape = RoundedCornerShape(9.dp)) { Text(subscription?.status ?: "UNKNOWN", color = BrandDark, fontSize = CustomerTypeScale.Compact, fontWeight = FontWeight.Black, modifier = Modifier.padding(7.dp)) } }
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) { Surface(color = Brand, shape = CircleShape) { Icon(Icons.Outlined.CalendarMonth, null, tint = Color.White, modifier = Modifier.padding(10.dp).size(19.dp)) }; Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { Text("${subscription?.providerName ?: "Meal provider"} · $planLabel plan", color = Ink, fontSize = CustomerTypeScale.Caption, fontWeight = FontWeight.ExtraBold); Text("$mealLabel · ${subscriptionDaysRemaining(subscription)} days remaining", color = Muted, fontSize = CustomerTypeScale.Caption) }; Surface(color = Mist, shape = RoundedCornerShape(9.dp)) { Text(subscriptionStatusLabel(subscription), color = BrandDark, fontSize = CustomerTypeScale.Compact, fontWeight = FontWeight.Black, modifier = Modifier.padding(7.dp)) } }
     }
 }
 
@@ -5396,14 +5471,14 @@ private fun PauseMealsScreen(onBack: () -> Unit, onConfirm: (List<String>,String
 }
 
 @Composable private fun PauseDateCalendar(selectedDays: MutableList<Int>, formatter: SimpleDateFormat) {
-    val weekdayFormatter = remember { SimpleDateFormat("EEE", Locale.ENGLISH) }
+    val weekdayFormatter = remember { SimpleDateFormat("EEE", Locale.ENGLISH).apply { timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata") } }
     Surface(Modifier.fillMaxWidth().padding(horizontal = 18.dp), color = Color.White, shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Select pause dates", color = Ink, fontSize = CustomerTypeScale.Body, fontWeight = FontWeight.ExtraBold); Text("The next 14 eligible delivery days", color = Muted, fontSize = CustomerTypeScale.Caption) }; TextButton(onClick = { selectedDays.clear() }) { Text("Clear", color = BrandDark, fontSize = CustomerTypeScale.Caption) } }
+            Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Select pause dates", color = Ink, fontSize = CustomerTypeScale.Body, fontWeight = FontWeight.ExtraBold); Text("Select dates; eligibility is checked when saving", color = Muted, fontSize = CustomerTypeScale.Caption) }; TextButton(onClick = { selectedDays.clear() }) { Text("Clear", color = BrandDark, fontSize = CustomerTypeScale.Caption) } }
             listOf((1..7).toList(), (8..14).toList()).forEach { week ->
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     week.forEach { offset ->
-                        val date = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, offset) }.time
+                        val date = Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Kolkata")).apply { add(Calendar.DAY_OF_YEAR, offset) }.time
                         val selected = offset in selectedDays
                         Surface(
                             modifier = Modifier.weight(1f).height(54.dp).clickable { if (selected) selectedDays.remove(offset) else selectedDays.add(offset) },
@@ -5428,7 +5503,7 @@ private fun PauseMealsScreen(onBack: () -> Unit, onConfirm: (List<String>,String
 }
 
 @Composable private fun PausePolicyCard() {
-    Surface(Modifier.fillMaxWidth().padding(horizontal = 18.dp), color = Color(0xFFFFFAED), shape = RoundedCornerShape(15.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFF2DFC1))) { Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) { Icon(Icons.Outlined.Info, null, tint = Color(0xFFB7791F), modifier = Modifier.size(17.dp)); Spacer(Modifier.width(8.dp)); Column { Text("Before you pause", color = Ink, fontSize = CustomerTypeScale.Caption, fontWeight = FontWeight.Bold); Text("Pause before the provider’s daily cut-off. Paused meals will not be prepared or delivered. Eligible credits and plan extensions follow the provider’s policy.", color = Muted, fontSize = CustomerTypeScale.Caption, lineHeight = 12.sp) } } }
+    Surface(Modifier.fillMaxWidth().padding(horizontal = 18.dp), color = Color(0xFFFFFAED), shape = RoundedCornerShape(15.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFF2DFC1))) { Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) { Icon(Icons.Outlined.Info, null, tint = Color(0xFFB7791F), modifier = Modifier.size(17.dp)); Spacer(Modifier.width(8.dp)); Column { Text("Before you pause", color = Ink, fontSize = CustomerTypeScale.Caption, fontWeight = FontWeight.Bold); Text("Only eligible scheduled, uncharged meals can be paused before the cut-off. Review the saved result in Orders. This action does not guarantee a refund or extend your plan.", color = Muted, fontSize = CustomerTypeScale.Caption, lineHeight = 12.sp) } } }
 }
 
 @Composable
@@ -5440,15 +5515,19 @@ private fun FullWeeklyMenuScreen(
     tomorrowDinnerCarb: String,
     onBack: () -> Unit,
     onEditTomorrow: (String) -> Unit,
-    onPauseMeals: () -> Unit
+    onPauseMeals: () -> Unit,
+    initialDate: String? = null
 ) {
-    val dayFormatter = remember { SimpleDateFormat("EEEE", Locale.ENGLISH) }
-    val nextSevenDays = remember { (0..6).map { offset -> Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, offset) } } }
+    val menuTimeZone = remember { java.util.TimeZone.getTimeZone("Asia/Kolkata") }
+    val dayFormatter = remember { SimpleDateFormat("EEEE", Locale.ENGLISH).apply { timeZone = menuTimeZone } }
+    val nextSevenDays = remember { (0..6).map { offset -> Calendar.getInstance(menuTimeZone).apply { add(Calendar.DAY_OF_YEAR, offset) } } }
     val dayNames = remember { nextSevenDays.map { dayFormatter.format(it.time) } }
-    val dateFormatter = remember { SimpleDateFormat("dd MMM", Locale.ENGLISH) }
-    val isoFormatter = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
+    val dateFormatter = remember { SimpleDateFormat("dd MMM", Locale.ENGLISH).apply { timeZone = menuTimeZone } }
+    val isoFormatter = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = menuTimeZone } }
     val persistedMeals = CustomerSubscriptionStore.current?.dailyMeals.orEmpty()
-    val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
+    val hour = remember { Calendar.getInstance(menuTimeZone).get(Calendar.HOUR_OF_DAY) }
+    val initialDay = nextSevenDays.indexOfFirst { isoFormatter.format(it.time) == initialDate }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = if(initialDay >= 0) 3 + initialDay else 0)
     var message by remember { mutableStateOf<String?>(null) }
     fun savedMeal(date: Calendar, slot: String): PersistedDailyMeal? = persistedMeals.firstOrNull {
         it.serviceDate == isoFormatter.format(date.time) && it.mealSlot.equals(slot, true)
@@ -5460,7 +5539,7 @@ private fun FullWeeklyMenuScreen(
     BackHandler(onBack = onBack)
 
     Scaffold(containerColor = Color(0xFFFAFCFA)) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding).navigationBarsPadding(), contentPadding = PaddingValues(bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(padding).navigationBarsPadding(), state = listState, contentPadding = PaddingValues(bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             item { FullWeekHeader(onBack) }
             message?.let { item { WalletMessageBanner(it) { message = null } } }
             item { WeeklyPlanOverviewCard() }
@@ -5514,7 +5593,7 @@ private fun FullWeeklyMenuScreen(
     val mealLabel = when(kind){"LUNCH_ONLY"->"Lunch only";"DINNER_ONLY"->"Dinner only";else->"Lunch + Dinner"}
     val mealCount = if(kind=="LUNCH_AND_DINNER")14 else 7
     Surface(Modifier.fillMaxWidth().padding(horizontal = 18.dp), color = Color.White, shape = RoundedCornerShape(18.dp), shadowElevation = 2.dp) {
-        Row(Modifier.padding(vertical = 14.dp)) { ReviewPlanFact(Icons.Outlined.Restaurant, mealLabel, if(mealCount==14)"2 meals/day" else "1 meal/day", Modifier.weight(1f)); ReviewDivider(); ReviewPlanFact(Icons.Outlined.CalendarMonth, "7-day menu", "$mealCount meals", Modifier.weight(1f)); ReviewDivider(); ReviewPlanFact(Icons.Outlined.Schedule, "${subscriptionDaysRemaining(subscription)} days left", subscription?.status?.replace('_',' ') ?: "Status unavailable", Modifier.weight(1f)) }
+        Row(Modifier.padding(vertical = 14.dp)) { ReviewPlanFact(Icons.Outlined.Restaurant, mealLabel, if(mealCount==14)"2 meals/day" else "1 meal/day", Modifier.weight(1f)); ReviewDivider(); ReviewPlanFact(Icons.Outlined.CalendarMonth, "7-day menu", "$mealCount meals", Modifier.weight(1f)); ReviewDivider(); ReviewPlanFact(Icons.Outlined.Schedule, "${subscriptionDaysRemaining(subscription)} days left", subscriptionStatusLabel(subscription), Modifier.weight(1f)) }
     }
 }
 
@@ -5795,34 +5874,41 @@ private fun OrdersScreen(provider: Provider, onNav: (Int) -> Unit, onSupport: ()
     var historyLoading by remember { mutableStateOf(true) }
     var historyError by remember { mutableStateOf<String?>(null) }
     var historyReload by remember { mutableStateOf(0) }
+    var monthLoading by remember { mutableStateOf(false) }
+    var monthError by remember { mutableStateOf<String?>(null) }
+    var monthRequest by remember { mutableStateOf(0) }
     LaunchedEffect(historyReload) {
+        historyLoading=true
+        historyError=null
         feedbackRepository.deliveredMonths { json,error ->
-            historyError=error
+            historyError=error ?: if(json?.optJSONArray("items")==null) "Meal history could not be loaded. Please retry." else null
             val rows=json?.optJSONArray("items")?:JSONArray()
-            historyMonths=(0 until rows.length()).map { rows.getJSONObject(it).let { row -> row.getString("month") to row.getInt("count") } }
+            if(historyError==null) historyMonths=(0 until rows.length()).map { rows.getJSONObject(it).let { row -> row.getString("month") to row.getInt("count") } }
             historyLoading=false
         }
     }
     LaunchedEffect(historyMonth,historyReload) {
         val requested=historyMonth
+        monthRequest++
+        val request=monthRequest
         historyMeals=emptyList()
+        monthError=null
         if(requested!=null) {
-            historyLoading=true
-            historyError=null
+            monthLoading=true
             feedbackRepository.mealExperiences(requested) { rows,error ->
-                if(historyMonth==requested){historyMeals=rows;historyError=error;historyLoading=false}
+                if(historyMonth==requested && monthRequest==request){historyMeals=rows;monthError=error;monthLoading=false}
             }
         } else {
-            historyLoading=false
+            monthLoading=false
         }
     }
-    LaunchedEffect(Unit){feedbackRepository.mealExperiences{rows,error->feedbackMeals=rows;feedbackError=error}}
+    LaunchedEffect(historyReload){feedbackRepository.mealExperiences{rows,error->feedbackMeals=rows;feedbackError=error}}
     complaintMeal?.let{MealComplaintScreen(it){complaintMeal=null};return}
     ratingMeal?.let{RatingReviewScreen(provider,it,onBack={ratingMeal=null},onSupport=onSupport,onSubmitted={ratingMeal=null;historyReload++;feedbackRepository.mealExperiences{rows,error->feedbackMeals=rows;feedbackError=error}});return}
     var filter by remember { mutableStateOf("Upcoming") }
     var selected by remember { mutableStateOf<PersistedDailyMeal?>(null) }
     val allMeals = CustomerSubscriptionStore.current?.dailyMeals.orEmpty()
-    val todayIso = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Calendar.getInstance().time) }
+    val todayIso = PlanDisplay.today()
     val orders = remember(allMeals, filter, todayIso) { allMeals.filter { meal ->
         val status = meal.status.uppercase()
         when (filter) {
@@ -5831,7 +5917,7 @@ private fun OrdersScreen(provider: Provider, onNav: (Int) -> Unit, onSupport: ()
             "Cancelled" -> status in setOf("CANCELLED", "CANCELED", "SKIPPED")
             else -> meal.serviceDate >= todayIso && status !in setOf("DELIVERED", "PAUSED", "CANCELLED", "CANCELED", "SKIPPED")
         }
-    }.sortedBy { it.serviceDate } }
+    }.sortedWith(compareBy<PersistedDailyMeal> { it.serviceDate }.thenBy { if(it.mealSlot.equals("LUNCH",true)) 0 else 1 }) }
     Scaffold(containerColor = Color(0xFFFAFCFA), bottomBar = { ZomealBottomBar(2, onNav) }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).customerEntrance(), contentPadding = PaddingValues(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { AppSectionHeader("Orders", "View upcoming and past meals", Icons.Outlined.ReceiptLong) { onNav(0) } }
@@ -5846,10 +5932,15 @@ private fun OrdersScreen(provider: Provider, onNav: (Int) -> Unit, onSupport: ()
             if(filter=="Delivered") {
                 item { Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically) {
                     Text("Delivered meal history",modifier=Modifier.weight(1f),fontWeight=FontWeight.Bold,color=Ink)
-                    TextButton(onClick={historyReload++}) { Text("Refresh") }
+                    TextButton(enabled=!historyLoading && !monthLoading,onClick={historyReload++}) { Text("Refresh") }
                 } }
                 historyError?.let { message -> item { Text(message,color=Color(0xFFB3261E),modifier=Modifier.padding(horizontal=18.dp)) } }
                 if(historyLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal=18.dp),color=Brand) }
+                if(monthLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal=18.dp),color=Brand) }
+                monthError?.let { message -> item { Column(Modifier.padding(horizontal=18.dp)) {
+                    Text(message,color=Color(0xFFB3261E),fontSize=CustomerTypeScale.Caption)
+                    TextButton(onClick={historyReload++}) { Text("Retry",color=BrandDark) }
+                } } }
                 if(!historyLoading && historyError==null && historyMonths.isEmpty()) item { EmptyStateCard("No delivered meals yet","Your completed meals will be saved here by month.") }
                 historyMonths.forEach { (month,count) ->
                     item(key="month-$month") {
@@ -6358,7 +6449,7 @@ private fun ActivePlanCard(provider: Provider) {
     val subscription = CustomerSubscriptionStore.current
     val period = when(subscription?.durationDays) { 7 -> "Weekly"; 30 -> "Monthly"; else -> "Meal plan" }
     val meals = when(subscription?.packageKind) { "LUNCH_ONLY" -> "Lunch"; "DINNER_ONLY" -> "Dinner"; else -> "Lunch + Dinner" }
-    val status = subscription?.status?.replace('_',' ')?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "Checking status"
+    val status = subscriptionStatusLabel(subscription)
     val remaining = subscriptionDaysRemaining(subscription)
     val duration = subscription?.durationDays ?: 0
     val progress = if(duration > 0) ((duration - remaining).toFloat() / duration).coerceIn(0f, 1f) else 0f
@@ -6402,6 +6493,26 @@ private fun TodayMenuHeader(showTomorrow: Boolean, date: String, onViewWeek: () 
 }
 
 @Composable
+private fun HomeMenuDateRail(todayIso: String, displayedDate: String, onViewDate: (String) -> Unit) {
+    val today = java.time.LocalDate.parse(todayIso)
+    LazyRow(contentPadding = PaddingValues(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(7) { offset ->
+            val date = today.plusDays(offset.toLong())
+            val selected = date.toString() == displayedDate
+            Surface(onClick = { onViewDate(date.toString()) },
+                modifier = Modifier.width(48.dp).heightIn(min = 72.dp).semantics {
+                    contentDescription = "View weekly menu for ${date.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH))}"
+                }, shape = RoundedCornerShape(24.dp), color = if(selected) Brand else Color(0xFFEEEEEC)) {
+                Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(date.format(java.time.format.DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)), fontSize = 11.sp, color = if(selected) Color.White else Muted)
+                    Text(date.format(java.time.format.DateTimeFormatter.ofPattern("dd", Locale.ENGLISH)), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = if(selected) Color.White else Ink)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun DailyMealCard(
     slot: String, meal: String, sides: String, accent: Color, choice: MenuChoice,
     onCancel: () -> Unit, onChange: () -> Unit, modifier: Modifier = Modifier,
@@ -6421,20 +6532,38 @@ private fun DailyMealCard(
         "SCHEDULED", "CONFIRMED", "PENDING" -> "Scheduled"
         else -> "Schedule unavailable"
     }
-    Surface(modifier.fillMaxHeight().customerEntrance(slot), color = Color.White, shape = RoundedCornerShape(20.dp), border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = .18f))) {
-        Column(Modifier.padding(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(if(slot == "Lunch") Icons.Outlined.LightMode else Icons.Outlined.DarkMode, null, tint = accent, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(5.dp))
-                Text(slot, color = accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    Column(modifier.customerEntrance(slot)) {
+        // Keep real approved meal photography, rather than substituting a generic thali.
+        // The photo projects above and below a slim outlined strip, like the approved concept.
+        Box(Modifier.fillMaxWidth()) {
+            Surface(Modifier.fillMaxWidth().padding(vertical = 16.dp), color = Color.White,
+                shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFD9DDDA))) {
+                Row(Modifier.height(IntrinsicSize.Min)) {
+                    Box(Modifier.width(4.dp).fillMaxHeight().background(accent))
+                    Column(Modifier.weight(1f).padding(start = 12.dp, top = 13.dp, bottom = 13.dp, end = 8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(if(slot == "Lunch") Icons.Outlined.LightMode else Icons.Outlined.DarkMode, null, tint = accent, modifier = Modifier.size(20.dp))
+                            Text(slot, color = accent, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text(meal.ifBlank { "Menu not published" }, color = Ink, fontSize = 15.sp, lineHeight = 20.sp,
+                            fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+                        Text(sides.ifBlank { "Details not published" }, color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
+                    }
+                    Spacer(Modifier.fillMaxWidth(.36f))
+                }
             }
-            Spacer(Modifier.height(8.dp))
-            Box(Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(14.dp)).background(Mist)) { ApprovedDishImage(choice, Modifier.fillMaxSize()) }
-            Spacer(Modifier.height(6.dp))
-            Text(meal, color = Ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(sides, color = Muted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.weight(1f))
-            Text(label, color = accent, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 5.dp, bottom = 2.dp))
+            Surface(Modifier.align(Alignment.CenterEnd).fillMaxWidth(.36f).aspectRatio(1f),
+                shape = CircleShape, color = Color.White, shadowElevation = 5.dp,
+                border = androidx.compose.foundation.BorderStroke(3.dp, Color.White)) {
+                ApprovedDishImage(choice, Modifier.fillMaxSize().clip(CircleShape))
+            }
+        }
+        Column(Modifier.padding(horizontal = 5.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(if(delivered) Icons.Outlined.CheckCircle else Icons.Outlined.Schedule, null,
+                    tint = if(delivered) Brand else Muted, modifier = Modifier.size(16.dp))
+                Text(label, color = if(delivered) BrandDark else Muted, fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
+            }
             if(delivered && review != null) {
                 OutlinedButton(onClick = onReview, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), shape = RoundedCornerShape(12.dp)) {
                     Text(if(review.rating == null) "Rate meal" else "Your review", fontSize = 12.sp)
@@ -6445,7 +6574,7 @@ private fun DailyMealCard(
                     OutlinedButton(onClick = onChange, modifier = Modifier.weight(1f).heightIn(min = 44.dp), contentPadding = PaddingValues(0.dp), shape = RoundedCornerShape(12.dp)) { Text("Change", color = BrandDark, fontSize = 12.sp) }
                 }
             } else {
-                if(status !in setOf("PAUSED","CANCELLED")) Text(if(delivered) "Thank you for dining with us" else "Changes closed or unavailable", color = Muted, fontSize = 11.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 3.dp))
+                if(status !in setOf("PAUSED","CANCELLED")) Text(if(delivered) "Thank you for dining with us" else if (status == null) "Refresh to check meal availability" else "Changes are closed for this meal", color = Muted, fontSize = 11.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 3.dp))
             }
         }
     }

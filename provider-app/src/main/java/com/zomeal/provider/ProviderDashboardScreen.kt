@@ -116,6 +116,38 @@ fun ProviderDashboardScreen(repository: SupabaseProviderRepository, bannerMessag
                     IconButton(onClick = onDismissBanner) { Icon(Icons.Outlined.Close, "Dismiss message") }
                 }
             } }
+            item {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf("Lunch", "Dinner").forEach { session ->
+                        val data = if (session == "Lunch") lunch else dinner
+                        val error = if (session == "Lunch") lunchError else dinnerError
+                        val metrics = data?.optJSONObject("metrics")
+                        val count = when {
+                            error != null -> "Retry needed"
+                            data == null -> "Loading..."
+                            data.optBoolean("preview_mode") -> "Not active"
+                            metrics == null || !metrics.has("active") || metrics.isNull("active") -> "Unavailable"
+                            else -> "${metrics.optInt("active")} meals"
+                        }
+                        OutlinedButton(
+                            onClick = { selectedSession = session },
+                            modifier = Modifier.weight(1f).heightIn(min = 76.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (selectedSession == session) Color(0xFFE6F4EA) else Color.White
+                            )
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("Today's $session", fontWeight = FontWeight.Bold)
+                                Text(count, fontSize = 13.sp)
+                                if (error == null && data != null && !data.optBoolean("preview_mode") && metrics?.has("active") == true && !metrics.isNull("active")) {
+                                    Text(if (data.optBoolean("is_final")) "Final" else "Provisional", fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             if(demoAvailable) item {
                 Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE6F4EA))) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

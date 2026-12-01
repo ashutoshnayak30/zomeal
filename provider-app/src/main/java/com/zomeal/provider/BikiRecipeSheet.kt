@@ -38,6 +38,8 @@ import java.math.RoundingMode
     var target by remember { mutableStateOf("120") }
     var draft by remember { mutableStateOf("[]") }
     var voice by remember { mutableStateOf(false) }
+    var voiceReviewNeeded by remember { mutableStateOf(false) }
+    var voiceReviewNote by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var revision by remember { mutableStateOf(0) }
     var menuId by remember { mutableStateOf("") }
@@ -59,17 +61,32 @@ import java.math.RoundingMode
     val menus=cloud?.optJSONArray("menus")?:JSONArray()
     val selectedMenu=(0 until menus.length()).map{menus.getJSONObject(it)}.find{it.getString("id")==menuId}
     fun rowCost(r:JSONObject)=recipeBatchCost(r.optString("quantity"),r.optString("unit"),r.optString("entered_price"),r.optString("price_basis"),r.optString("pack_quantity"),r.optString("pack_unit"))
-    val valid=selectedMenu!=null && b!=null && rows.length() in 1..30 && (0 until rows.length()).all { i ->
+    val valid=!voiceReviewNeeded && selectedMenu!=null && b!=null && rows.length() in 1..30 && (0 until rows.length()).all { i ->
         val r=rows.getJSONObject(i)
         r.optString("item").isNotBlank() && r.optString("item").length<=100 && r.optString("unit") in units &&
             number(r.optString("quantity"))?.let{it>BigDecimal.ZERO}==true &&
             r.has("price_basis") && (r.optString("entered_price").isBlank() || (number(r.optString("entered_price"))!=null && runCatching{rowCost(r)}.isSuccess))
     }
     fun edit(i:Int,k:String,v:String){val a=JSONArray(draft);a.getJSONObject(i).put(k,v);draft=a.toString();message=""}
-    if(voice) KitchenVoiceDialog(repository,"RECIPE", "Recipe ingredients · confirm batch portions separately",{voice=false},{a ->
+    if(voice) KitchenVoiceDialog(repository,"RECIPE", "Say ingredient, quantity, people served and purchase price",{voice=false},{a ->
         val next=JSONArray(draft)
-        for(i in 0 until a.length()) if(next.length()<30) { val r=a.getJSONObject(i);val u=r.optString("unit");next.put(JSONObject().put("item",r.optString("item")).put("quantity",r.optString("quantity")).put("unit",u).put("price","").put("entered_price","").put("price_basis",when(u){"g","kg"->"kg";"ml","litre"->"litre";else->"piece"})) }
-        draft=next.toString();voice=false
+        val spoken=(0 until a.length()).map{a.getJSONObject(it)}
+        val counts=spoken.map{if(it.isNull("serves_people"))null else it.optInt("serves_people").takeIf{n->n in 1..10000}}
+        val shared=counts.filterNotNull().distinct().singleOrNull()?.takeIf{counts.all{n->n==it}}
+        if(shared!=null&&next.length()==0)batch=shared.toString()
+        else if(shared==null&&next.length()==0)batch=""
+        voiceReviewNote=when {
+            shared==null->"People served were missing, ambiguous or different between ingredients. Set one batch size and adjust every ingredient to that batch before saving."
+            next.length()>0&&b!=shared->"Spoken rule serves $shared people, but the existing recipe serves $batch. Adjust quantities to one shared batch before saving."
+            else->"Heard a batch for $shared people. Check this serving count and every ingredient price."
+        }
+        if(spoken.any{it.isNull("quantity_state")||it.optString("quantity_state")!="raw"})voiceReviewNote+=" Confirm raw quantities: cooked or unspecified weights must not be treated as raw purchases."
+        for(r in spoken) if(next.length()<30) {
+            val conflict=r.optJSONArray("issues")?.toString()?.contains("total differs")==true
+            next.put(JSONObject().put("item",r.optString("item")).put("quantity",r.optString("quantity")).put("unit",r.optString("unit")).put("price","").put("entered_price",if(conflict)"" else r.optString("amount")).put("price_basis","batch"))
+            if(conflict)voiceReviewNote+=" Conflicting spoken prices were cleared; enter the correct batch cost."
+        }
+        voiceReviewNeeded=true;draft=next.toString();voice=false
     },quantityOnly=true,directDraft=startWithVoice)
     if(!voice) Dialog(onDismissRequest=onClose,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)) {
         Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime)),color=Color(0xFFF5FAF6)) {
@@ -101,6 +118,21 @@ import java.math.RoundingMode
                 val plans=cloud?.optJSONArray("plans")?:JSONArray()
                 for(i in 0 until plans.length()){val plan=plans.getJSONObject(i);TextButton({for(j in 0 until recipes.length()){val r=recipes.getJSONObject(j);if(r.getString("id")==plan.getString("recipe_id")){load(r);target=plan.getInt("portions").toString()}}},enabled=!busy){Text("${plan.getString("service_date")} ${plan.getString("meal_slot")} · ${plan.getString("name")} · ${plan.getInt("portions")} portions")}}
                 OutlinedTextField(batch,{batch=it;message=""},enabled=!busy,label={Text("This batch feeds how many people?")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                if(voiceReviewNeeded){
+                    Text(voiceReviewNote,fontSize=13.sp,color=Color(0xFF865C00))
+                    TextButton({voiceReviewNeeded=false},enabled=!busy&&b!=null){Text("I checked raw quantities, batch size and prices")}
+                }
+                key(menuId) { BikiServingRule(!busy&&selectedMenu!=null){rule->
+                    // Never silently rescale existing ingredients or replace an owner's recipe.
+                    if(rows.length()>0&&b!=rule.people)message="This recipe serves $batch people. Use the same batch size, or start a new recipe; existing ingredients were not changed."
+                    else if((0 until rows.length()).any{rows.getJSONObject(it).optString("item").trim().equals(rule.item,true)})message="This ingredient already exists. Edit its row below instead of adding it twice."
+                    else if(rows.length()>=30)message="Recipe already has 30 ingredients."
+                    else {
+                        val next=JSONArray(draft)
+                        next.put(JSONObject().put("item",rule.item).put("quantity",rule.quantity).put("unit",rule.unit).put("price","").put("entered_price",rule.price).put("price_basis",rule.basis))
+                        batch=rule.people.toString();draft=next.toString();message="Serving rule added to draft. Review all ingredients and save the recipe to remember it."
+                    }
+                } }
                 Text("One portion means one person's serving of this dish. For 2 rotis per person, enter ingredients for 18 rotis and set the batch to 9 people—not 18. Rice quantities are raw rice used for that many people.",fontSize=12.sp)
                 Text("Enter ingredients for this batch. Choose ₹ per kg, litre, piece or packet—or enter the full batch ingredient cost. Example: 250 g onion at ₹20/kg costs ₹5. Never convert oil grams to litres without measuring it.",fontSize=12.sp)
                 OutlinedButton({voice=true},enabled=rows.length()<30&&!busy&&selectedMenu!=null,modifier=Modifier.fillMaxWidth()){Text("Speak recipe ingredients")}
@@ -134,6 +166,7 @@ import java.math.RoundingMode
                         Text("${r.getString("item")}: ${recipeQuantity(q,r.getString("unit"))} · ${if(cost==null) "price needed" else "₹"+cost.setScale(2,RoundingMode.HALF_UP)}\nPer person: ${recipeQuantity(recipeScale(r.getString("quantity"),b,1),r.getString("unit"))}",fontSize=13.sp)
                     }
                     Text("${if(missing>0) "Known ingredient subtotal" else "Ingredient total"}: ₹${total.setScale(2,RoundingMode.HALF_UP)} · $missing missing prices")
+                    Text("${if(missing>0) "Known ingredient cost per person (incomplete)" else "Ingredient cost per person"}: ₹${total.divide(t.toBigDecimal(),2,RoundingMode.HALF_UP)}",fontSize=14.sp,color=Color(0xFF087F43))
                     Text("Linear estimate only. Round whole eggs up for purchasing; review spices/oil at larger scale. Excludes gas, labour, rent, delivery and waste. This does not deduct inventory.",fontSize=12.sp)
                 }
                 OutlinedButton(onClose,modifier=Modifier.fillMaxWidth()){Text("Close")}

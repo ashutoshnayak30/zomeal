@@ -20,6 +20,7 @@ import java.time.ZoneId
 @Composable internal fun BikiShoppingSheet(repository:SupabaseProviderRepository,onClose:()->Unit) {
     val today=remember{LocalDate.now(ZoneId.of("Asia/Kolkata"))}
     var date by remember{mutableStateOf(today.toString())}
+    var days by remember{mutableIntStateOf(1)}
     var buying by remember{mutableStateOf(false)}
     var slot by remember{mutableStateOf("BOTH")}
     var book by remember{mutableStateOf<JSONObject?>(null)}
@@ -63,6 +64,17 @@ import java.time.ZoneId
                     for(i in 0..7){val d=today.plusDays(i.toLong()).toString();FilterChip(date==d,{date=d;confirmed.clear();amounts.clear()},label={Text(d)},enabled=!loading)}
                 }
                 Row{listOf("BOTH","LUNCH","DINNER").forEach{s->FilterChip(slot==s,{slot=s;confirmed.clear();amounts.clear()},label={Text(s)},enabled=!loading)}}
+                val startDate=LocalDate.parse(date)
+                val maxDays=(java.time.temporal.ChronoUnit.DAYS.between(startDate,today.plusDays(7))+1).toInt().coerceIn(1,8)
+                val selectedDays=days.coerceAtMost(maxDays)
+                val endDate=startDate.plusDays((selectedDays-1).toLong()).toString()
+                fun inRange(value:String)=value>=date&&value<=endDate
+                Text("How many days?",fontSize=14.sp)
+                Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    (1..maxDays).forEach{n->FilterChip(selectedDays==n,{days=n;confirmed.clear();amounts.clear()},label={Text("$n")},enabled=!loading)}
+                }
+                Text("$date → $endDate · $selectedDays day(s). Uses scheduled menus and saved recipes; stock is deducted once from the combined requirement.",fontSize=12.sp)
+                Text("Available schedule: today through ${today.plusDays(7)}. Later dates are not estimated by repeating today's menu.",fontSize=11.sp)
                 val recipeRows=book?.optJSONArray("recipes")?:JSONArray()
                 val recipeMap=(0 until recipeRows.length()).map{recipeRows.getJSONObject(it)}.associateBy{it.getString("id")}
                 Row{Checkbox(preview,{preview=it;amounts.clear();confirmed.clear()});Text("Practice with a recipe · no real orders",Modifier.padding(top=12.dp),fontSize=12.sp)}
@@ -75,7 +87,7 @@ import java.time.ZoneId
                 val plans=if(preview){
                     val count=previewPortions.toIntOrNull()?.takeIf{it in 1..10000};val r=recipeMap[previewRecipe]
                     if(r==null||count==null)emptyList() else listOf(JSONObject().put("recipe_id",previewRecipe).put("name",r.optString("name")).put("meal_slot","PREVIEW").put("portions",count))
-                }else (0 until planRows.length()).map{planRows.getJSONObject(it)}.filter{it.optString("service_date")==date&&(slot=="BOTH"||slot==it.optString("meal_slot"))}
+                }else (0 until planRows.length()).map{planRows.getJSONObject(it)}.filter{inRange(it.optString("service_date"))&&(slot=="BOTH"||slot==it.optString("meal_slot"))}
                 val raw=mutableListOf<ShoppingNeed>();var invalid=0
                 plans.forEach{p->
                     val r=recipeMap[p.optString("recipe_id")]
@@ -93,11 +105,16 @@ import java.time.ZoneId
                     }
                 }
                 val coverage=book?.optJSONArray("coverage")?:JSONArray()
-                val mealCount=(0 until coverage.length()).map{coverage.getJSONObject(it)}.filter{it.optString("service_date")==date&&(slot=="BOTH"||slot==it.optString("meal_slot"))}.sumOf{it.optInt("meals")}
+                val selectedCoverage=(0 until coverage.length()).map{coverage.getJSONObject(it)}.filter{inRange(it.optString("service_date"))&&(slot=="BOTH"||slot==it.optString("meal_slot"))}
+                val mealCount=selectedCoverage.sumOf{it.optInt("meals")}
+                val coveredDates=selectedCoverage.map{it.optString("service_date")}.toSet()
+                val emptyDates=(0 until selectedDays).map{startDate.plusDays(it.toLong()).toString()}.filter{it !in coveredDates}
+                if(!preview&&book!=null&&emptyDates.isNotEmpty())Text("No scheduled meals returned for: ${emptyDates.joinToString()}. These dates add no quantities; check future orders before buying.",fontSize=12.sp,color=Color(0xFF865C00))
+                if(preview)Text("Practice uses the entered portion count once, not once per day.",fontSize=12.sp)
                 Text(if(preview)"Practice · ${plans.sumOf{it.optInt("portions")}} dish servings" else "$mealCount meals · ${plans.sumOf{it.optInt("portions")}} linked dish servings",fontSize=16.sp)
                 if(!preview&&book!=null&&!book!!.optBoolean("all_dishes"))Text("Server needs the all-dishes update. This list may omit side dishes.",color=MaterialTheme.colorScheme.error)
                 val missingRows=book?.optJSONArray("missing_recipes")?:JSONArray()
-                val missingDishes=if(preview)emptyList() else (0 until missingRows.length()).map{missingRows.getJSONObject(it)}.filter{it.optString("service_date")==date&&(slot=="BOTH"||slot==it.optString("meal_slot"))}
+                val missingDishes=if(preview)emptyList() else (0 until missingRows.length()).map{missingRows.getJSONObject(it)}.filter{inRange(it.optString("service_date"))&&(slot=="BOTH"||slot==it.optString("meal_slot"))}
                 if(missingDishes.isNotEmpty()) {
                     Text("Incomplete plan · ${missingDishes.size} dishes need recipes or menu data",color=MaterialTheme.colorScheme.error)
                     missingDishes.forEach{Text("${it.optString("meal_slot")} · ${it.optString("name")} · ${it.optInt("portions")} servings missing",fontSize=12.sp)}
@@ -126,7 +143,7 @@ import java.time.ZoneId
                     }
                     needs.forEachIndexed { index,n ->
                         Row(Modifier.fillMaxWidth().background(if(index%2==0)Color.White else Color(0xFFEAF5EE)).padding(10.dp)) {
-                            Text(n.item,Modifier.weight(1f),fontSize=13.sp)
+                            Row(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(5.dp)){BikiFoodArtwork(n.item);Text(n.item,fontSize=13.sp)}
                             Text(recipeQuantity(n.quantity,n.unit),Modifier.weight(1f),fontSize=13.sp)
                             Text(n.estimatedCost?.let{money(it)}?:"Add price",Modifier.weight(0.7f),fontSize=12.sp)
                         }
@@ -136,7 +153,7 @@ import java.time.ZoneId
                 val snapshots=stock?.optJSONArray("items")?:JSONArray()
                 val stocks=(0 until snapshots.length()).map{snapshots.getJSONObject(it)}
                 if(buying) {
-                key(date,slot,preview,previewRecipe,generation) {
+                key(date,selectedDays,slot,preview,previewRecipe,generation) {
                     BikiStockReference(repository){draft->
                         amounts.clear();confirmed.clear()
                         for(i in 0 until draft.length()){
@@ -154,7 +171,7 @@ import java.time.ZoneId
                     val matches=stocks.filter{shoppingKey(it.optString("item"))==shoppingKey(need.item)&&recipeFamily(it.optString("unit"))==recipeFamily(need.unit)}
                     val snapshot=matches.singleOrNull()
                     Surface(color=Color.White,shape=MaterialTheme.shapes.medium){Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                        Text(need.item,fontSize=16.sp,color=Color(0xFF087F43))
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){BikiFoodArtwork(need.item);Text(need.item,fontSize=14.sp,color=Color(0xFF087F43))}
                         Text("Recipe requirement: ${recipeQuantity(need.quantity,need.unit)}",fontSize=13.sp)
                         if(snapshot==null)Text("No exact matching stock record. Different spellings/languages are not automatically merged. Check this ingredient physically.",fontSize=11.sp)
                         else {

@@ -660,7 +660,8 @@ private fun MealMenuEditor(title: String, dishes: SnapshotStateList<DishDraft>, 
             }
         }
         TextButton(onClick = { dishes.add(DishDraft()); onDirty() }) { Icon(Icons.Outlined.Add, null); Text("Add another main course") }
-        Field("Side dishes (separate with commas)", includedItems(fixed), { if (!it.contains(';') && !it.contains(":") && !it.contains('\n')) onFixed(withIncludedItems(fixed, it)) }, "Rice, dal, salad")
+        Field("Bases & sides", includedItems(fixed), { if (!it.contains(';') && !it.contains(":") && !it.contains('\n')) onFixed(withIncludedItems(fixed, it)) }, "Rice / Roti, dal, salad")
+        Text("Use / for a base choice: Rice / Roti or Roti / Paratha. Use commas for included sides. Customers choose one base, not both.", color = PMuted, fontSize = 12.sp)
         Text("Portion per person", color = PBrand, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Text("Set only items you serve. These are serving sizes, not total cooking quantities.", color = PMuted, fontSize = 12.sp)
         sideDishNames(fixed).forEach { item ->

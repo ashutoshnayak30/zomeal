@@ -39,7 +39,15 @@ export function validateDraft(raw, mode) {
     if (conflict) missing.push('total differs from quantity × unit price');
     if (!stock && (quantity === 0 || amount === 0)) missing.push('purchase must be positive');
     if (stock && !categories.slice(0, 5).includes(row.category)) missing.push('not an ingredient: exclude from stock');
-    return { item: row.item.trim(), category: row.category, quantity, unit, unit_price_paise: unitPrice === null ? null : Math.round(unitPrice * 100), amount_paise: amount, issues: missing };
+    let serving = {};
+    if (mode === 'RECIPE') {
+      const people = row.serves_people ?? null;
+      const state = row.quantity_state ?? null;
+      if (people !== null && (!Number.isInteger(people) || people < 1 || people > 10000)) throw new VoiceError(502, 'Invalid serving count. Please state one exact number of people.');
+      if (state !== null && !['raw', 'cooked'].includes(state)) throw new VoiceError(502, 'Invalid ingredient state.');
+      serving = { serves_people: people, quantity_state: state };
+    }
+    return { item: row.item.trim(), category: row.category, quantity, unit, unit_price_paise: unitPrice === null ? null : Math.round(unitPrice * 100), amount_paise: amount, issues: missing, ...serving };
   });
   return { mode, items, requires_review: true, saved: false, warning: 'Check every item, unit and price. No accounts have been changed.' };
 }

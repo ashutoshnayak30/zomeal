@@ -417,6 +417,7 @@ internal class SupabaseCustomerRepository(context:Context) {
         rpc("customer_apply_referral",JSONObject().put("target_code",code.trim().uppercase()),callback)
     }
     fun changeDailyMeal(mealId:String,itemId:String,callback:(JSONObject?,String?)->Unit){rpc("customer_select_daily_meal",JSONObject().put("target_meal_id",mealId).put("target_item_id",itemId),callback)}
+    fun changeDailyMealWithBase(mealId:String,itemId:String,base:String,callback:(JSONObject?,String?)->Unit){rpc("customer_select_daily_meal_with_base",JSONObject().put("target_meal_id",mealId).put("target_item_id",itemId).put("target_base",base),callback)}
     fun pauseMeals(subscriptionId:String,dates:List<String>,slot:String,callback:(JSONObject?,String?)->Unit){rpc("customer_pause_subscription_meals",JSONObject().put("target_subscription",subscriptionId).put("target_dates",JSONArray(dates)).put("target_slot",slot.uppercase()),callback)}
     fun guestMenu(subscriptionId:String,callback:(JSONObject?,String?)->Unit){rpc("customer_guest_menu",JSONObject().put("target_subscription",subscriptionId),callback)}
     fun saveGuestMeals(subscriptionId:String,selections:JSONArray,callback:(JSONObject?,String?)->Unit){rpc("customer_save_guest_meals",JSONObject().put("target_subscription",subscriptionId).put("selections",selections),callback)}

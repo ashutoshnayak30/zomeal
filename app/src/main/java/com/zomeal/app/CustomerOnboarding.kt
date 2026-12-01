@@ -104,7 +104,7 @@ internal fun TourIllustration(step:Int,animated:Boolean) {
         val value by transition.animateFloat(0f,1f,infiniteRepeatable(tween(2200,easing=FastOutSlowInEasing),RepeatMode.Reverse),label="scene movement")
         value
     } else .5f
-    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1.32f).clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(Color(0xFFE4F2DB),Color(0xFFF2F8ED),Color(0xFFE1F1E9)))).clearAndSetSemantics{},contentAlignment=Alignment.Center){
+    Box(Modifier.fillMaxWidth().aspectRatio(1.32f).clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(Color(0xFFE4F2DB),Color(0xFFF2F8ED),Color(0xFFE1F1E9)))).clearAndSetSemantics{},contentAlignment=Alignment.Center){
         Canvas(Modifier.fillMaxSize()){
             drawCircle(Color(0xFFB7DA45).copy(alpha=.22f),size.minDimension*.32f,center.copy(x=size.width*.85f,y=size.height*.2f))
             drawCircle(TourGreen.copy(alpha=.07f),size.minDimension*.4f,center.copy(x=size.width*.06f,y=size.height*.95f))
