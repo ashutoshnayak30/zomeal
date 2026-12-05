@@ -113,7 +113,7 @@ class ZomealMessagingService : FirebaseMessagingService() {
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pending = PendingIntent.getActivity(this, destination.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(this, "zomeal_updates")
-            .setSmallIcon(R.drawable.ic_zomeal_status).setContentTitle(title).setContentText(body)
+            .setSmallIcon(R.drawable.zomeal_brand_monochrome).setContentTitle(title).setContentText(body)
             .setColor(android.graphics.Color.rgb(8, 131, 65))
             .setStyle(NotificationCompat.BigTextStyle().bigText(body)).setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true).setContentIntent(pending).build()

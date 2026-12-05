@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MealFlowDisplayTest {
+    @Test fun dinnerCancellationRemainsOpenThroughFivePmHour() {
+        for(hour in listOf(15,16,17)) assertTrue(MealFlowDisplay.beforeCutoff("Dinner", "2026-12-01", "2026-12-01", hour))
+        assertFalse(MealFlowDisplay.beforeCutoff("Dinner", "2026-12-01", "2026-12-01", 18))
+        assertFalse(MealFlowDisplay.beforeCutoff("Dinner", "2026-12-01", "2026-12-01", 19))
+    }
+    @Test fun lunchAndDateBoundariesStayProtected() {
+        assertTrue(MealFlowDisplay.beforeCutoff("Lunch", "2026-12-01", "2026-12-01", 7))
+        assertFalse(MealFlowDisplay.beforeCutoff("Lunch", "2026-12-01", "2026-12-01", 8))
+        assertTrue(MealFlowDisplay.beforeCutoff("Dinner", "2027-01-01", "2026-12-31", 23))
+        assertFalse(MealFlowDisplay.beforeCutoff("Dinner", "2026-11-30", "2026-12-01", 7))
+    }
     @Test fun selectsLunchBeforeDinnerRegardlessOfInputOrder() {
         val dinner = NextMealDisplay("2026-11-28", "DINNER", "Dinner", "SCHEDULED")
         val lunch = dinner.copy(slot = "LUNCH", name = "Lunch")

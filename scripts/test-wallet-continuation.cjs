@@ -1,0 +1,40 @@
+const {PGlite}=require('@electric-sql/pglite');
+const fs=require('node:fs'),assert=require('node:assert/strict');
+(async()=>{const db=new PGlite();try{
+await db.exec(`create role anon;create role authenticated;create role service_role;
+create type meal_slot as enum('LUNCH','DINNER');
+create table customer_wallets(customer_id uuid primary key,balance_paise bigint);
+create table customer_subscriptions(id uuid primary key,customer_id uuid,provider_id uuid,package_id uuid,status text,pause_reason text,start_date date,end_date date,created_at timestamptz,updated_at timestamptz,lunch_component_paise bigint,dinner_component_paise bigint,delivery_address jsonb);
+create table packages(id uuid primary key,is_active bool,duration_days int,kind text);
+create table providers(id uuid primary key,status text);
+create table customer_package_changes(customer_id uuid,status text);
+create table subscription_meals(subscription_id uuid,provider_id uuid,customer_id uuid,service_date date,meal_slot meal_slot,guest_number int default 0,selected_menu_item_id uuid,meal_value_paise bigint,delivery_address jsonb,status text default 'SCHEDULED',wallet_charged_at timestamptz,unique(subscription_id,service_date,meal_slot,guest_number));
+create table audit_logs(actor_id uuid,action text,entity_type text,entity_id text,before_data jsonb,after_data jsonb,metadata jsonb);
+create function subscription_menu_item_for_day(uuid,uuid,uuid,date,meal_slot) returns uuid language sql as $$select '00000000-0000-0000-0000-000000000005'::uuid$$;
+create function credit_captured_payment_to_wallet(uuid,uuid,text) returns bigint language sql as $$select 0::bigint$$;
+insert into customer_wallets values('00000000-0000-0000-0000-000000000001',385000);
+insert into providers values('00000000-0000-0000-0000-000000000002','ACTIVE');
+insert into packages values('00000000-0000-0000-0000-000000000003',true,30,'LUNCH_AND_DINNER');
+insert into customer_subscriptions values('00000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000003','ACTIVE',null,current_date-60,current_date-30,now(),now(),195000,165000,'{}');`);
+await db.exec(fs.readFileSync('supabase/migrations/202612040001_wallet_plan_continuation.sql','utf8'));
+const run=async()=> (await db.query("select extend_wallet_funded_plan('00000000-0000-0000-0000-000000000001') r")).rows[0].r;
+const first=await run();assert.equal(first.meals_added,64);
+assert.equal((await run()).meals_added,0);
+assert.equal(Number((await db.query('select balance_paise from customer_wallets')).rows[0].balance_paise),385000);
+assert.equal(Number((await db.query("select count(*) n from subscription_meals where now()>=(service_date+case meal_slot when 'LUNCH' then time '08:00' else time '18:00' end) at time zone 'Asia/Kolkata'")).rows[0].n),0);
+await db.exec("update customer_wallets set balance_paise=balance_paise+12000");assert.equal((await run()).meals_added,2);
+for(const status of ['CANCELLED','CANCEL_PENDING','PENDING','COMPLETED','PAUSED']){
+ await db.query('update customer_subscriptions set status=$1',[status]);assert.equal((await run()).extended,false);
+}
+await db.exec("update customer_subscriptions set status='ACTIVE';update providers set status='INACTIVE'");assert.equal((await run()).reason,'KITCHEN_UNAVAILABLE');
+await db.exec("update providers set status='ACTIVE';update customer_wallets set balance_paise=1");assert.equal((await run()).meals_added,0);
+assert.equal((await db.query("select has_function_privilege('authenticated','extend_wallet_funded_plan(uuid)','EXECUTE') allowed")).rows[0].allowed,false);
+await db.exec("delete from subscription_meals;update customer_wallets set balance_paise=385000;update customer_subscriptions set status='PAUSED',pause_reason='INSUFFICIENT_WALLET',end_date=current_date-30");
+assert.equal((await run()).extended,true);
+assert.equal((await db.query('select status from customer_subscriptions')).rows[0].status,'ACTIVE');
+await db.exec("insert into customer_package_changes values('00000000-0000-0000-0000-000000000001','SCHEDULED')");
+assert.equal((await run()).reason,'PACKAGE_CHANGE_PENDING');
+await db.exec("delete from customer_package_changes;delete from subscription_meals;update customer_subscriptions set end_date=current_date-30;create or replace function subscription_menu_item_for_day(uuid,uuid,uuid,date,meal_slot) returns uuid language sql as $$select null::uuid$$");
+assert.equal((await run()).meals_added,0);
+console.log('PASS: funded continuation, repeat-call idempotency, no wallet debit, cutoff safety, top-up extension, cancelled/manual-pause protection, inactive kitchen, insufficient funds, RPC permissions');
+}finally{await db.close()}})().catch(e=>{console.error(e);process.exitCode=1});

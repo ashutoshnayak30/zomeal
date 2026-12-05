@@ -86,6 +86,9 @@ private val Ink = Color(0xFF10231B)
 private val Muted = Color(0xFF66716B)
 private val Mist = Color(0xFFF2F8F4)
 private val Border = Color(0xFFDCE8E0)
+private val MealPhotoOval = androidx.compose.foundation.shape.GenericShape { size, _ ->
+    addOval(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
+}
 
 /**
  * Customer-facing type tokens. Screens use this scale instead of inventing
@@ -247,7 +250,7 @@ private fun SplashScreen() {
                 contentAlignment = Alignment.Center
             ) {
                 Image(
-                    painter = painterResource(R.drawable.zomeal_splash_logo),
+                    painter = painterResource(R.drawable.zomeal_brand_latest),
                     contentDescription = "Zomeal tiffin — Monthly meals, made simple",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize()
@@ -3952,6 +3955,7 @@ private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Un
     var selectedNav by remember { mutableIntStateOf(0) }
     var dialog by remember { mutableStateOf<String?>(null) }
     var selectedMeal by remember { mutableStateOf("Lunch") }
+    var selectedEditDate by remember { mutableStateOf<String?>(null) }
     var pauseStartMillis by remember { mutableStateOf<Long?>(null) }
     var pauseDays by remember { mutableIntStateOf(1) }
     var pauseSlot by remember { mutableStateOf("Both") }
@@ -4078,7 +4082,7 @@ private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Un
             tomorrowDinnerCarb = homeDinnerCarb,
             initialDate = weeklyMenuInitialDate,
             onBack = { showFullWeeklyMenu = false },
-            onEditTomorrow = { slot -> selectedMeal = slot; showFullWeeklyMenu = false; showDailyMenuChange = true },
+            onEditMeal = { slot, date -> selectedMeal = slot; selectedEditDate = date; showFullWeeklyMenu = false; showDailyMenuChange = true },
             onPauseMeals = { showFullWeeklyMenu = false; showPauseScreen = true }
         )
         return
@@ -4106,15 +4110,17 @@ private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Un
     }
     BackHandler(enabled = showDailyMenuChange) { showDailyMenuChange = false }
     if (showDailyMenuChange) {
-        val changeTargetsTomorrow = if (selectedMeal == "Lunch") homeHour >= 15 else homeHour >= 22
+        val editDate = selectedEditDate ?: displayedDate
+        val changeTargetsTomorrow = editDate == tomorrowIso
         DailyMenuChangeScreen(
             provider = provider,
             slot = selectedMeal,
+            targetDate = editDate,
             currentChoice = if (changeTargetsTomorrow) { if (selectedMeal == "Lunch") homeLunchChoice else homeDinnerChoice } else { if (selectedMeal == "Lunch") todayLunchChoice else todayDinnerChoice },
             currentCarb = if (changeTargetsTomorrow) { if (selectedMeal == "Lunch") homeLunchCarb else homeDinnerCarb } else { if (selectedMeal == "Lunch") todayLunchCarb else todayDinnerCarb },
             onBack = { showDailyMenuChange = false },
             onSave = { choice, carb, completed ->
-                val targetDate=if(changeTargetsTomorrow)tomorrowIso else todayIso
+                val targetDate=editDate
                 val mealId=persistedSubscription?.dailyMeals?.firstOrNull{it.serviceDate==targetDate&&it.mealSlot.equals(selectedMeal,true)}?.id
                 if(mealId.isNullOrBlank() || choice.id.isBlank()) completed("Your scheduled meal could not be found. Refresh and try again.")
                 else repository.changeDailyMealWithBase(mealId, choice.id, carb) { result, error ->
@@ -4195,29 +4201,9 @@ private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Un
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).customerEntrance(),
             contentPadding = PaddingValues(bottom = 22.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item { SubscriberHeader(provider, onNotifications = { showNotificationsScreen = true }, onWallet = { showWalletScreen = true }) }
-            item {
-                Surface(Modifier.fillMaxWidth().padding(horizontal = 18.dp), color = Color.White, shape = RoundedCornerShape(18.dp), shadowElevation = 2.dp) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text("Next scheduled meal", color = BrandDark, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        if (nextMeal == null) {
-                            Text("No upcoming meal is shown in your current schedule.", color = Ink, fontSize = 14.sp)
-                            Text("Check Orders or your plan before expecting a delivery.", color = Muted, fontSize = 12.sp)
-                        } else {
-                            Text("${formatIsoDate(nextMeal.date)} · ${nextMeal.slot.lowercase().replaceFirstChar { it.uppercase() }}", color = Ink, fontWeight = FontWeight.SemiBold)
-                            Text(nextMeal.name.ifBlank { "Menu not yet available" }, color = Ink)
-                            Text(nextMeal.status.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }, color = BrandDark)
-                            Text("Delivery time is not confirmed on this screen.", color = Muted, fontSize = 12.sp)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { selectedNav = 2 }) { Text("View orders") }
-                            OutlinedButton(onClick = { showPauseScreen = true }) { Text("Pause meals") }
-                        }
-                    }
-                }
-            }
             walletPaise?.takeIf { it < 50000L }?.let { amount ->
                 item { Surface(Modifier.fillMaxWidth().padding(horizontal = 18.dp), color = Color(0xFFFFF5E8), shape = RoundedCornerShape(16.dp)) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -4233,14 +4219,16 @@ private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Un
             item { TodayMenuHeader(showTomorrow = showingTomorrowMenu, date = homeMenuDate) { weeklyMenuInitialDate = null; showFullWeeklyMenu = true } }
             item { HomeMenuDateRail(todayIso, displayedDate) { date -> weeklyMenuInitialDate = date; showFullWeeklyMenu = true } }
             item {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if ((persistedSubscription?.packageKind ?: CustomerMenuStore.packageKind) != "DINNER_ONLY") {
                         DailyMealCard(
                             slot = "Lunch",
+                            serviceDate = displayedDate,
                             status = mealStatus("Lunch"),
                             review = experience("Lunch"),
                             onReview = { selectedReviewMeal = experience("Lunch") },
-                            canEdit = showingTomorrowMenu || homeHour < 8,
+                            canEdit = MealFlowDisplay.beforeCutoff("Lunch", displayedDate, todayIso, homeHour),
+                            canCancel = MealFlowDisplay.beforeCutoff("Lunch", displayedDate, todayIso, homeHour),
                             meal = (if (showingTomorrowMenu) homeLunchChoice else todayLunchChoice).name,
                             sides = mealSides(if(showingTomorrowMenu) tomorrowIso else todayIso,"LUNCH",(listOf(if (showingTomorrowMenu) homeLunchCarb else todayLunchCarb) + (if (showingTomorrowMenu) tomorrowLunchMenu.included else todayLunchMenu.included)).filter { it.isNotBlank() }.joinToString(" · ")),
                             accent = Color(0xFFCF6500),
@@ -4250,17 +4238,19 @@ private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Un
                                 if (showingTomorrowMenu || homeHour < 8) dialog = "cancel"
                                 else pauseSummary = "Lunch cancellation closed at 8:00 AM. Today's lunch is already finalized."
                             },
-                            onChange = { selectedMeal = "Lunch"; showDailyMenuChange = true },
+                            onChange = { selectedMeal = "Lunch"; selectedEditDate = displayedDate; showDailyMenuChange = true },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
                     if ((persistedSubscription?.packageKind ?: CustomerMenuStore.packageKind) != "LUNCH_ONLY") {
                         DailyMealCard(
                             slot = "Dinner",
+                            serviceDate = displayedDate,
                             status = mealStatus("Dinner"),
                             review = experience("Dinner"),
                             onReview = { selectedReviewMeal = experience("Dinner") },
-                            canEdit = showingTomorrowMenu || homeHour < 16,
+                            canEdit = MealFlowDisplay.beforeCutoff("Dinner", displayedDate, todayIso, homeHour),
+                            canCancel = MealFlowDisplay.beforeCutoff("Dinner", displayedDate, todayIso, homeHour),
                             meal = (if (showingTomorrowMenu) homeDinnerChoice else todayDinnerChoice).name,
                             sides = mealSides(if(showingTomorrowMenu) tomorrowIso else todayIso,"DINNER",(listOf(if (showingTomorrowMenu) homeDinnerCarb else todayDinnerCarb) + (if (showingTomorrowMenu) tomorrowDinnerMenu.included else todayDinnerMenu.included)).filter { it.isNotBlank() }.joinToString(" · ")),
                             accent = Color(0xFF6546A8),
@@ -4270,7 +4260,7 @@ private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Un
                                 if (showingTomorrowMenu || homeHour < 18) dialog = "cancel"
                                 else pauseSummary = "Dinner cancellation closed at 6:00 PM. Today's dinner is already finalized."
                             },
-                            onChange = { selectedMeal = "Dinner"; showDailyMenuChange = true },
+                            onChange = { selectedMeal = "Dinner"; selectedEditDate = displayedDate; showDailyMenuChange = true },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -4332,7 +4322,9 @@ private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Un
                 if(guestError != null) pauseSummary = "Could not check guest meals: $guestError"
                 else if(activeGuests) { showPauseScreen = true; pauseSummary = "Choose dates, then select your meals, guest meals or both." }
                 else repository.pauseMealGroup(subscriptionId, listOf(targetDate), selectedMeal, "OWN") { result, error ->
-                    pauseSummary = if(error != null) "Cancellation was not saved: $error" else "${result?.optInt("updated_meals") ?: 0} meals updated."
+                    val updated = result?.takeIf { it.has("updated_meals") && !it.isNull("updated_meals") }?.optInt("updated_meals")
+                    val failure = error ?: MealFlowDisplay.pauseError(updated)
+                    pauseSummary = if(failure != null) "Cancellation was not saved: $failure" else "$updated meal(s) cancelled. Check Orders for the saved status."
                     refreshMealExperiences()
                 }
             }
@@ -5120,8 +5112,8 @@ private fun MyPlanHero(provider: Provider,onProviderDetails:()->Unit) {
                 Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(provider.name, color = Ink, fontSize = CustomerTypeScale.Title, fontWeight = FontWeight.ExtraBold); Text("${if(duration==7)"Weekly" else if(duration==30)"Monthly" else "$duration-day"} · ${subscription?.packageName ?: "Meal plan"}", color = Muted, fontSize = CustomerTypeScale.Caption); Text(meals, color = BrandDark, fontSize = CustomerTypeScale.Caption, fontWeight = FontWeight.Bold) }
                 Column(horizontalAlignment=Alignment.End){RatingPill(provider.rating, provider.reviews);Spacer(Modifier.height(5.dp));Row(verticalAlignment=Alignment.CenterVertically){Text("Provider details",color=BrandDark,fontSize = CustomerTypeScale.Caption,fontWeight=FontWeight.Bold);Icon(Icons.Filled.KeyboardArrowRight,null,tint=Brand,modifier=Modifier.size(15.dp))}}
             }
-            Row(verticalAlignment = Alignment.Bottom) { Text(remaining.toString(), color = BrandDark, fontSize = CustomerTypeScale.Display, fontWeight = FontWeight.Black); Text(" days remaining", color = Muted, fontSize = CustomerTypeScale.Caption, modifier = Modifier.padding(bottom = 5.dp)); Spacer(Modifier.weight(1f)); Text("${(progress*100).toInt()}% complete", color = BrandDark, fontSize = CustomerTypeScale.Caption, fontWeight = FontWeight.Bold) }
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape), color = Brand, trackColor = Border)
+            Row(verticalAlignment = Alignment.Bottom) { Text(remaining.toString(), color = BrandDark, fontSize = CustomerTypeScale.Display, fontWeight = FontWeight.Black); Text(" scheduled days", color = Muted, fontSize = CustomerTypeScale.Caption, modifier = Modifier.padding(bottom = 5.dp)) }
+            Text("Recharge your wallet to continue meals. Coverage depends on your meal choices and balance.", color = Muted, fontSize = CustomerTypeScale.Compact)
         }
     }
 }
@@ -5129,7 +5121,7 @@ private fun MyPlanHero(provider: Provider,onProviderDetails:()->Unit) {
 @Composable
 private fun PlanTimelineCard(subscription: PersistedSubscription?) {
     Surface(Modifier.fillMaxWidth().padding(horizontal = 18.dp), color = Mist, shape = RoundedCornerShape(17.dp)) {
-        Row(Modifier.padding(vertical = 13.dp)) { ReviewPlanFact(Icons.Outlined.EventAvailable, "Start date", formatIsoDate(subscription?.startDate), Modifier.weight(1f)); ReviewDivider(); ReviewPlanFact(Icons.Outlined.Event, "End date", formatIsoDate(subscription?.endDate), Modifier.weight(1f)); ReviewDivider(); ReviewPlanFact(Icons.Outlined.LocalShipping, "Status", subscriptionStatusLabel(subscription), Modifier.weight(1f)) }
+        Row(Modifier.padding(vertical = 13.dp)) { ReviewPlanFact(Icons.Outlined.EventAvailable, "Started", formatIsoDate(subscription?.startDate), Modifier.weight(1f)); ReviewDivider(); ReviewPlanFact(Icons.Outlined.Event, "Est. recharge by", formatIsoDate(subscription?.endDate), Modifier.weight(1f)); ReviewDivider(); ReviewPlanFact(Icons.Outlined.LocalShipping, "Status", subscriptionStatusLabel(subscription), Modifier.weight(1f)) }
     }
 }
 
@@ -5204,6 +5196,7 @@ private fun PlanPaymentSummary() {
 private fun DailyMenuChangeScreen(
     provider: Provider,
     slot: String,
+    targetDate: String,
     currentChoice: MenuChoice,
     currentCarb: String,
     onBack: () -> Unit,
@@ -5212,18 +5205,20 @@ private fun DailyMenuChangeScreen(
     val isLunch = slot == "Lunch"
     val openingHour = if (isLunch) 15 else 23
     val closingHour = if (isLunch) 8 else 18
-    val currentHour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
-    val targetTomorrow = if (isLunch) currentHour >= 15 else currentHour >= 22
-    val targetCalendar = Calendar.getInstance().apply { if (targetTomorrow) add(Calendar.DAY_OF_YEAR, 1) }
-    val targetDayIndex = (targetCalendar.get(Calendar.DAY_OF_WEEK) + 5) % 7
+    var now by remember { mutableStateOf(java.time.ZonedDateTime.now(java.time.ZoneId.of("Asia/Kolkata"))) }
+    LaunchedEffect(Unit) { while(true) { delay(1_000); now = java.time.ZonedDateTime.now(java.time.ZoneId.of("Asia/Kolkata")) } }
+    val currentHour = now.hour
+    val selectedDate = java.time.LocalDate.parse(targetDate)
+    val targetTomorrow = selectedDate == now.toLocalDate().plusDays(1)
+    val targetDayIndex = selectedDate.dayOfWeek.value - 1
     val offeredMenu = providerMealSlot(provider.weeklyMenu, targetDayIndex, slot.uppercase())
     val choices = offeredMenu.mainCourses
     val carbOptions = offeredMenu.carbs
-    val changeAllowed = if (targetTomorrow) currentHour >= openingHour else currentHour < closingHour
+    val changeAllowed = (selectedDate == now.toLocalDate() && MealFlowDisplay.beforeCutoff(slot, targetDate, now.toLocalDate().toString(), currentHour)) || (targetTomorrow && currentHour >= openingHour)
     val openingLabel = if (isLunch) "3:00 PM" else "11:00 PM"
     val closingLabel = if (isLunch) "8:00 AM" else "6:00 PM"
     val targetTitle = if (targetTomorrow) "Tomorrow's" else "Today's"
-    val targetLabel = remember(targetTomorrow) { SimpleDateFormat("EEE, dd MMM", Locale.ENGLISH).format(Calendar.getInstance().apply { if (targetTomorrow) add(Calendar.DAY_OF_YEAR, 1) }.time) }
+    val targetLabel = selectedDate.format(java.time.format.DateTimeFormatter.ofPattern("EEE, dd MMM", Locale.ENGLISH))
     val timingLabel = if (targetTomorrow) "opens after $openingLabel" else "change before $closingLabel"
     var selectedChoice by remember(slot, currentChoice) { mutableStateOf(currentChoice) }
     var selectedCarb by remember(slot, currentCarb) { mutableStateOf(currentCarb.takeIf { it in carbOptions } ?: carbOptions.firstOrNull().orEmpty()) }
@@ -5514,7 +5509,7 @@ private fun FullWeeklyMenuScreen(
     tomorrowLunchCarb: String,
     tomorrowDinnerCarb: String,
     onBack: () -> Unit,
-    onEditTomorrow: (String) -> Unit,
+    onEditMeal: (String, String) -> Unit,
     onPauseMeals: () -> Unit,
     initialDate: String? = null
 ) {
@@ -5566,8 +5561,8 @@ private fun FullWeeklyMenuScreen(
                         isToday = index == 0, isTomorrow = isTomorrow,
                         lunchEligible = lunchEligible, dinnerEligible = dinnerEligible,
                         lunchPaused = savedLunch?.status.equals("PAUSED", true), dinnerPaused = savedDinner?.status.equals("PAUSED", true),
-                        onEditLunch = { if (!lunchEligible) message = "Only today before 8:00 AM or tomorrow can be edited here." else onEditTomorrow("Lunch") },
-                        onEditDinner = { if (!dinnerEligible) message = "Only today before 6:00 PM or tomorrow can be edited here." else onEditTomorrow("Dinner") },
+                        onEditLunch = { if (!lunchEligible) message = "Only today before 8:00 AM or tomorrow can be edited here." else onEditMeal("Lunch", isoFormatter.format(date.time)) },
+                        onEditDinner = { if (!dinnerEligible) message = "Only today before 6:00 PM or tomorrow can be edited here." else onEditMeal("Dinner", isoFormatter.format(date.time)) },
                         onPauseLunch = onPauseMeals,
                         onPauseDinner = onPauseMeals
                     )
@@ -6468,10 +6463,10 @@ private fun ActivePlanCard(provider: Provider) {
             Column(Modifier.padding(start = 10.dp).width(78.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(remaining.toString(), color = BrandDark, fontSize = 27.sp, fontWeight = FontWeight.Black)
-                    Text(" days left", color = Muted, fontSize = 11.sp)
+                    Text(" days", color = Muted, fontSize = 11.sp)
                 }
                 LinearProgressIndicator(progress = { progress }, color = Brand, trackColor = Border, modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape))
-                Text("Ends ${formatIsoDate(subscription?.endDate)}", color = Muted, fontSize = 11.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 5.dp))
+                Text("Est. recharge by ${formatIsoDate(subscription?.endDate)}", color = Muted, fontSize = 11.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 5.dp))
             }
         }
     }
@@ -6481,7 +6476,7 @@ private fun ActivePlanCard(provider: Provider) {
 private fun TodayMenuHeader(showTomorrow: Boolean, date: String, onViewWeek: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(if (showTomorrow) "Tomorrow's Menu" else "Today's Menu", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text(if (showTomorrow) "Tomorrow's Menu" else "Today's Menu", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Text(date, color = Muted, fontSize = CustomerTypeScale.Compact)
         }
         OutlinedButton(onClick = onViewWeek, modifier = Modifier.height(38.dp), shape = RoundedCornerShape(17.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
@@ -6495,17 +6490,17 @@ private fun TodayMenuHeader(showTomorrow: Boolean, date: String, onViewWeek: () 
 @Composable
 private fun HomeMenuDateRail(todayIso: String, displayedDate: String, onViewDate: (String) -> Unit) {
     val today = java.time.LocalDate.parse(todayIso)
-    LazyRow(contentPadding = PaddingValues(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(7) { offset ->
+    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        repeat(7) { offset ->
             val date = today.plusDays(offset.toLong())
             val selected = date.toString() == displayedDate
-            Surface(onClick = { onViewDate(date.toString()) },
-                modifier = Modifier.width(48.dp).heightIn(min = 72.dp).semantics {
+            Surface(
+                modifier = Modifier.weight(1f).heightIn(min = 52.dp).clickable { onViewDate(date.toString()) }.semantics {
                     contentDescription = "View weekly menu for ${date.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH))}"
-                }, shape = RoundedCornerShape(24.dp), color = if(selected) Brand else Color(0xFFEEEEEC)) {
-                Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(date.format(java.time.format.DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)), fontSize = 11.sp, color = if(selected) Color.White else Muted)
-                    Text(date.format(java.time.format.DateTimeFormatter.ofPattern("dd", Locale.ENGLISH)), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = if(selected) Color.White else Ink)
+                }, shape = RoundedCornerShape(20.dp), color = if(selected) Brand else Color(0xFFEEEEEC)) {
+                Column(Modifier.padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(date.format(java.time.format.DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)), fontSize = 9.sp, color = if(selected) Color.White else Muted)
+                    Text(date.format(java.time.format.DateTimeFormatter.ofPattern("dd", Locale.ENGLISH)), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if(selected) Color.White else Ink)
                 }
             }
         }
@@ -6517,10 +6512,13 @@ private fun DailyMealCard(
     slot: String, meal: String, sides: String, accent: Color, choice: MenuChoice,
     onCancel: () -> Unit, onChange: () -> Unit, modifier: Modifier = Modifier,
     status: String? = null, review: CustomerMealExperience? = null,
-    onReview: () -> Unit = {}, canEdit: Boolean = true
+    onReview: () -> Unit = {}, canEdit: Boolean = true, canCancel: Boolean = true,
+    serviceDate: String = ""
 ) {
+    var showMealDetails by remember(slot, serviceDate) { mutableStateOf(false) }
     val delivered = status == "DELIVERED"
     val editable = canEdit && status in setOf("SCHEDULED", "CONFIRMED", "PENDING")
+    val cancellable = canCancel && status in setOf("SCHEDULED", "CONFIRMED", "PENDING")
     val label = when(status) {
         "DELIVERED" -> "Delivered"
         "OUT_FOR_DELIVERY" -> "On the way"
@@ -6533,49 +6531,66 @@ private fun DailyMealCard(
         else -> "Schedule unavailable"
     }
     Column(modifier.customerEntrance(slot)) {
-        // Keep real approved meal photography, rather than substituting a generic thali.
-        // The photo projects above and below a slim outlined strip, like the approved concept.
-        Box(Modifier.fillMaxWidth()) {
-            Surface(Modifier.fillMaxWidth().padding(vertical = 16.dp), color = Color.White,
+        // The entire card, including the oval photo, opens meal details.
+        Box(Modifier.fillMaxWidth().clickable(onClickLabel = "View $slot details") { showMealDetails = true }) {
+            Surface(Modifier.fillMaxWidth().padding(vertical = 4.dp), color = Color.White,
                 shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFD9DDDA))) {
                 Row(Modifier.height(IntrinsicSize.Min)) {
                     Box(Modifier.width(4.dp).fillMaxHeight().background(accent))
-                    Column(Modifier.weight(1f).padding(start = 12.dp, top = 13.dp, bottom = 13.dp, end = 8.dp)) {
+                    Column(Modifier.weight(1f).padding(start = 10.dp, top = 9.dp, bottom = 9.dp, end = 6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(if(slot == "Lunch") Icons.Outlined.LightMode else Icons.Outlined.DarkMode, null, tint = accent, modifier = Modifier.size(20.dp))
-                            Text(slot, color = accent, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            Icon(if(slot == "Lunch") Icons.Outlined.LightMode else Icons.Outlined.DarkMode, null, tint = accent, modifier = Modifier.size(16.dp))
+                            Text(slot, color = accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         }
-                        Text(meal.ifBlank { "Menu not published" }, color = Ink, fontSize = 15.sp, lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
-                        Text(sides.ifBlank { "Details not published" }, color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
+                        Text(meal.ifBlank { "Menu not published" }, color = Ink, fontSize = 13.sp, lineHeight = 17.sp,
+                            fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
+                        Text(sides.ifBlank { "Details not published" }, color = Muted, fontSize = 10.sp, lineHeight = 14.sp)
+                        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(if(delivered) Icons.Outlined.CheckCircle else Icons.Outlined.Schedule, null,
+                                tint = if(delivered) Brand else Muted, modifier = Modifier.size(11.dp))
+                            Text(label, color = if(delivered) BrandDark else Muted, fontSize = 9.sp, lineHeight = 12.sp)
+                        }
                     }
-                    Spacer(Modifier.fillMaxWidth(.36f))
+                    Spacer(Modifier.fillMaxWidth(.32f))
                 }
             }
-            Surface(Modifier.align(Alignment.CenterEnd).fillMaxWidth(.36f).aspectRatio(1f),
-                shape = CircleShape, color = Color.White, shadowElevation = 5.dp,
-                border = androidx.compose.foundation.BorderStroke(3.dp, Color.White)) {
-                ApprovedDishImage(choice, Modifier.fillMaxSize().clip(CircleShape))
+            Surface(Modifier.align(Alignment.CenterEnd).fillMaxWidth(.32f).aspectRatio(1.28f),
+                shape = MealPhotoOval, color = Color.White, shadowElevation = 2.dp,
+                border = androidx.compose.foundation.BorderStroke(2.dp, Color.White)) {
+                ApprovedDishImage(choice, Modifier.fillMaxSize().clip(MealPhotoOval))
             }
         }
-        Column(Modifier.padding(horizontal = 5.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(if(delivered) Icons.Outlined.CheckCircle else Icons.Outlined.Schedule, null,
-                    tint = if(delivered) Brand else Muted, modifier = Modifier.size(16.dp))
-                Text(label, color = if(delivered) BrandDark else Muted, fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
+    }
+    if (showMealDetails) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { showMealDetails = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+        Surface(Modifier.fillMaxSize(), color = Color(0xFFFAFCFA)) {
+        Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            TextButton(onClick = { showMealDetails = false }) { Text("Back", color = BrandDark) }
+            Text("$slot details", color = accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            if(serviceDate.isNotBlank()) Text(formatIsoDate(serviceDate), color = Muted, fontSize = 13.sp)
+            Surface(Modifier.fillMaxWidth(.7f).aspectRatio(1.28f).align(Alignment.CenterHorizontally), shape = MealPhotoOval, color = Color.White) {
+                ApprovedDishImage(choice, Modifier.fillMaxSize().clip(MealPhotoOval))
             }
+            Text(meal.ifBlank { "Menu not published" }, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(sides.ifBlank { "Details not published" }, color = Muted, fontSize = 14.sp)
+            Text("Status: $label", color = BrandDark, fontSize = 13.sp)
             if(delivered && review != null) {
-                OutlinedButton(onClick = onReview, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), shape = RoundedCornerShape(12.dp)) {
+                OutlinedButton(onClick = { showMealDetails = false; onReview() }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), shape = RoundedCornerShape(12.dp)) {
                     Text(if(review.rating == null) "Rate meal" else "Your review", fontSize = 12.sp)
                 }
-            } else if(editable) {
+            } else if(editable || cancellable) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = onCancel, modifier = Modifier.weight(1f).heightIn(min = 44.dp), contentPadding = PaddingValues(0.dp)) { Text("Cancel", color = Muted, fontSize = 12.sp) }
-                    OutlinedButton(onClick = onChange, modifier = Modifier.weight(1f).heightIn(min = 44.dp), contentPadding = PaddingValues(0.dp), shape = RoundedCornerShape(12.dp)) { Text("Change", color = BrandDark, fontSize = 12.sp) }
+                    if(cancellable) TextButton(onClick = { showMealDetails = false; onCancel() }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp)) { Text("Cancel", color = Muted, fontSize = 12.sp) }
+                    if(editable) OutlinedButton(onClick = { showMealDetails = false; onChange() }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp), shape = RoundedCornerShape(12.dp)) { Text("Change", color = BrandDark, fontSize = 12.sp) }
                 }
             } else {
-                if(status !in setOf("PAUSED","CANCELLED")) Text(if(delivered) "Thank you for dining with us" else if (status == null) "Refresh to check meal availability" else "Changes are closed for this meal", color = Muted, fontSize = 11.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 3.dp))
+                Text("Changes and cancellation are unavailable for this meal's current status or cutoff.", color = Muted, fontSize = 12.sp)
             }
+        }
+        }
         }
     }
 }
@@ -6741,7 +6756,7 @@ private fun LoginScreen(onContinue: (String) -> Unit, onCreateAccount: () -> Uni
             Box(Modifier.fillMaxWidth().height(if (compact) 205.dp else 265.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Image(
-                        painter = painterResource(R.drawable.zomeal_customer_logo),
+                        painter = painterResource(R.drawable.zomeal_brand_latest),
                         contentDescription = "Zomeal",
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.width(if (compact) 205.dp else 235.dp).height(if (compact) 105.dp else 130.dp)
@@ -6980,7 +6995,7 @@ private fun SignupHero(compact: Boolean) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.width(if (compact) 158.dp else 184.dp).height(if (compact) 88.dp else 104.dp)) {
                 Image(
-                    painter = painterResource(R.drawable.zomeal_customer_logo),
+                    painter = painterResource(R.drawable.zomeal_brand_latest),
                     contentDescription = "Zomeal",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize()
@@ -7382,7 +7397,7 @@ private fun OtpVerificationScreen(mobile: String, onVerified: (String,(String?) 
                 contentAlignment = Alignment.Center
             ) {
                 Image(
-                    painter = painterResource(R.drawable.zomeal_customer_logo),
+                    painter = painterResource(R.drawable.zomeal_brand_latest),
                     contentDescription = "Zomeal",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize()

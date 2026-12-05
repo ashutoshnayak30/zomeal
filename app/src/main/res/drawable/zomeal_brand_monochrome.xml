@@ -1,0 +1,4 @@
+<!-- Simplified single-colour companion for Android themed icons and notifications. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M37,32 L37,19 Q37,15 41,15 L67,15 Q71,15 71,19 L71,32 L65,32 L65,21 L43,21 L43,32 Z M20,40 C20,26 88,26 88,40 L88,81 C88,96 20,96 20,81 Z M25,48 L25,52 C40,60 68,60 83,52 L83,48 C68,55 40,55 25,48 Z M25,65 L25,69 C40,77 68,77 83,69 L83,65 C68,72 40,72 25,65 Z M48,37 L60,37 L60,43 L48,43 Z" />
+</vector>
