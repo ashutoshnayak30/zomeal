@@ -27,6 +27,18 @@ import androidx.compose.ui.unit.dp
 
 private val LocalNavigationPosition = compositionLocalOf<Animatable<Float, androidx.compose.animation.core.AnimationVector1D>?> { null }
 
+/** A brief, draw-only settle when the displayed meal changes; no perpetual movement. */
+internal fun Modifier.customerMealImageMotion(identity: Any): Modifier = composed {
+    val settle = remember(identity) { Animatable(0f) }
+    LaunchedEffect(settle) { settle.animateTo(1f, tween(650, easing = FastOutSlowInEasing)) }
+    graphicsLayer {
+        scaleX = .94f + .06f * settle.value
+        scaleY = scaleX
+        rotationZ = -2f * (1f - settle.value)
+        translationY = (1f - settle.value) * 5.dp.toPx()
+    }
+}
+
 @Composable
 internal fun CustomerMotionHost(content: @Composable () -> Unit) {
     val navigationPosition = remember { Animatable(0f) }

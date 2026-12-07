@@ -250,7 +250,7 @@ private fun SplashScreen() {
                 contentAlignment = Alignment.Center
             ) {
                 Image(
-                    painter = painterResource(R.drawable.zomeal_brand_latest),
+                    painter = painterResource(R.drawable.zomeal_brand_transparent),
                     contentDescription = "Zomeal tiffin — Monthly meals, made simple",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize()
@@ -4928,7 +4928,7 @@ private fun WalletSecurityStrip() {
 }
 
 @Composable
-private fun AppSectionHeader(title: String, subtitle: String, icon: ImageVector, onBack: (() -> Unit)? = null) {
+internal fun AppSectionHeader(title: String, subtitle: String, icon: ImageVector, onBack: (() -> Unit)? = null) {
     Box(
         Modifier.fillMaxWidth().height(132.dp).background(
             Brush.linearGradient(listOf(BrandDark, Brand, Lime), start = Offset.Zero, end = Offset(900f, 360f)),
@@ -5857,124 +5857,11 @@ private fun IssueSupportContactCard(onContact: () -> Unit) {
 
 @Composable
 private fun OrdersScreen(provider: Provider, onNav: (Int) -> Unit, onSupport: () -> Unit) {
-    val context=LocalContext.current
-    val feedbackRepository=remember{SupabaseCustomerRepository(context)}
-    var feedbackMeals by remember{mutableStateOf<List<CustomerMealExperience>>(emptyList())}
-    var feedbackError by remember{mutableStateOf<String?>(null)}
-    var complaintMeal by remember{mutableStateOf<CustomerMealExperience?>(null)}
-    var ratingMeal by remember{mutableStateOf<CustomerMealExperience?>(null)}
-    var historyMonths by remember { mutableStateOf<List<Pair<String,Int>>>(emptyList()) }
-    var historyMonth by remember { mutableStateOf<String?>(null) }
-    var historyMeals by remember { mutableStateOf<List<CustomerMealExperience>>(emptyList()) }
-    var historyLoading by remember { mutableStateOf(true) }
-    var historyError by remember { mutableStateOf<String?>(null) }
-    var historyReload by remember { mutableStateOf(0) }
-    var monthLoading by remember { mutableStateOf(false) }
-    var monthError by remember { mutableStateOf<String?>(null) }
-    var monthRequest by remember { mutableStateOf(0) }
-    LaunchedEffect(historyReload) {
-        historyLoading=true
-        historyError=null
-        feedbackRepository.deliveredMonths { json,error ->
-            historyError=error ?: if(json?.optJSONArray("items")==null) "Meal history could not be loaded. Please retry." else null
-            val rows=json?.optJSONArray("items")?:JSONArray()
-            if(historyError==null) historyMonths=(0 until rows.length()).map { rows.getJSONObject(it).let { row -> row.getString("month") to row.getInt("count") } }
-            historyLoading=false
-        }
-    }
-    LaunchedEffect(historyMonth,historyReload) {
-        val requested=historyMonth
-        monthRequest++
-        val request=monthRequest
-        historyMeals=emptyList()
-        monthError=null
-        if(requested!=null) {
-            monthLoading=true
-            feedbackRepository.mealExperiences(requested) { rows,error ->
-                if(historyMonth==requested && monthRequest==request){historyMeals=rows;monthError=error;monthLoading=false}
-            }
-        } else {
-            monthLoading=false
-        }
-    }
-    LaunchedEffect(historyReload){feedbackRepository.mealExperiences{rows,error->feedbackMeals=rows;feedbackError=error}}
-    complaintMeal?.let{MealComplaintScreen(it){complaintMeal=null};return}
-    ratingMeal?.let{RatingReviewScreen(provider,it,onBack={ratingMeal=null},onSupport=onSupport,onSubmitted={ratingMeal=null;historyReload++;feedbackRepository.mealExperiences{rows,error->feedbackMeals=rows;feedbackError=error}});return}
-    var filter by remember { mutableStateOf("Upcoming") }
-    var selected by remember { mutableStateOf<PersistedDailyMeal?>(null) }
-    val allMeals = CustomerSubscriptionStore.current?.dailyMeals.orEmpty()
-    val todayIso = PlanDisplay.today()
-    val orders = remember(allMeals, filter, todayIso) { allMeals.filter { meal ->
-        val status = meal.status.uppercase()
-        when (filter) {
-            "Delivered" -> status == "DELIVERED"
-            "Paused" -> status == "PAUSED"
-            "Cancelled" -> status in setOf("CANCELLED", "CANCELED", "SKIPPED")
-            else -> meal.serviceDate >= todayIso && status !in setOf("DELIVERED", "PAUSED", "CANCELLED", "CANCELED", "SKIPPED")
-        }
-    }.sortedWith(compareBy<PersistedDailyMeal> { it.serviceDate }.thenBy { if(it.mealSlot.equals("LUNCH",true)) 0 else 1 }) }
-    Scaffold(containerColor = Color(0xFFFAFCFA), bottomBar = { ZomealBottomBar(2, onNav) }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding).customerEntrance(), contentPadding = PaddingValues(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { AppSectionHeader("Orders", "View upcoming and past meals", Icons.Outlined.ReceiptLong) { onNav(0) } }
-            item { OrderSummaryStrip(allMeals,historyMonths.sumOf { it.second }) }
-            item {
-                LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    items(listOf("Upcoming", "Delivered", "Paused", "Cancelled")) { value ->
-                        FilterChip(selected = filter == value, onClick = { filter = value }, label = { Text(value, fontSize = CustomerTypeScale.Caption, maxLines = 1) })
-                    }
-                }
-            }
-            if(filter=="Delivered") {
-                item { Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Text("Delivered meal history",modifier=Modifier.weight(1f),fontWeight=FontWeight.Bold,color=Ink)
-                    TextButton(enabled=!historyLoading && !monthLoading,onClick={historyReload++}) { Text("Refresh") }
-                } }
-                historyError?.let { message -> item { Text(message,color=Color(0xFFB3261E),modifier=Modifier.padding(horizontal=18.dp)) } }
-                if(historyLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal=18.dp),color=Brand) }
-                if(monthLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal=18.dp),color=Brand) }
-                monthError?.let { message -> item { Column(Modifier.padding(horizontal=18.dp)) {
-                    Text(message,color=Color(0xFFB3261E),fontSize=CustomerTypeScale.Caption)
-                    TextButton(onClick={historyReload++}) { Text("Retry",color=BrandDark) }
-                } } }
-                if(!historyLoading && historyError==null && historyMonths.isEmpty()) item { EmptyStateCard("No delivered meals yet","Your completed meals will be saved here by month.") }
-                historyMonths.forEach { (month,count) ->
-                    item(key="month-$month") {
-                        val label=runCatching { java.time.YearMonth.parse(month).format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy",Locale.ENGLISH)) }.getOrDefault(month)
-                        Surface(Modifier.fillMaxWidth().padding(horizontal=18.dp).clickable { historyMonth=if(historyMonth==month)null else month },color=if(historyMonth==month)Mist else Color.White,shape=RoundedCornerShape(18.dp),border=androidx.compose.foundation.BorderStroke(1.dp,Border)) {
-                            Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.CalendarMonth,null,tint=Brand)
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) { Text(label,fontWeight=FontWeight.Bold,color=Ink);Text("$count delivered meals",color=Muted,fontSize=CustomerTypeScale.Caption) }
-                                Icon(if(historyMonth==month)Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,"Show meals",tint=Brand)
-                            }
-                        }
-                    }
-                    if(historyMonth==month) items(historyMeals,key={"history-${it.mealId}"}) { meal ->
-                        Surface(Modifier.fillMaxWidth().padding(horizontal=18.dp),color=Color.White,shape=RoundedCornerShape(18.dp),border=androidx.compose.foundation.BorderStroke(1.dp,Border)) {
-                            Column(Modifier.padding(12.dp)) {
-                                MealEvidenceSummary(meal)
-                                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick={complaintMeal=meal},modifier=Modifier.weight(1f)){Text("Get support",fontSize=CustomerTypeScale.Caption)}
-                                    Button(onClick={ratingMeal=meal},modifier=Modifier.weight(1f)){Text(if(meal.rating==null)"Rate meal" else "View review",fontSize=CustomerTypeScale.Caption)}
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (filter!="Delivered" && orders.isEmpty()) item { EmptyStateCard("No $filter orders", "Your meals will appear here.") }
-            feedbackError?.let{message->item{Text(message,color=Color(0xFFB3261E),modifier=Modifier.padding(18.dp))}}
-            items(if(filter=="Delivered") emptyList() else orders) { order ->
-                val slot = "${order.mealSlot.lowercase().replaceFirstChar { it.uppercase() }} · ${formatIsoDate(order.serviceDate)}"
-                val status = order.status.lowercase().replace('_',' ').replaceFirstChar { it.uppercase() }
-                OrderHistoryCard(provider, slot, order.itemName.ifBlank { "Menu item not assigned" }, status,
-                    onDetails = { val found=feedbackMeals.firstOrNull{it.mealId==order.id};if(found!=null&&found.status=="DELIVERED")ratingMeal=found else selected=order },
-                    onSupport = { val found=feedbackMeals.firstOrNull{it.mealId==order.id};if(found!=null)complaintMeal=found else feedbackError="Meal support details are unavailable. Please reopen Orders to retry." })
-            }
-        }
-    }
-    selected?.let { order -> AlertDialog(modifier = Modifier.customerEntrance(order.id), onDismissRequest = { selected = null }, icon = { Icon(Icons.Outlined.RestaurantMenu, null, tint = Brand) }, title = { Text(order.itemName.ifBlank { "Meal details" }, fontWeight = FontWeight.Bold) }, text = { Text("${order.mealSlot.lowercase().replaceFirstChar { it.uppercase() }} · ${formatIsoDate(order.serviceDate)}\nStatus: ${order.status.lowercase().replace('_',' ').replaceFirstChar { it.uppercase() }}", fontSize = CustomerTypeScale.Compact) }, confirmButton = { Button(onClick = { selected = null }) { Text("Done") } }, dismissButton = { TextButton(onClick = { selected = null; onSupport() }) { Text("Get help") } }) }
+    OrdersHistoryScreen(bottomBar = { ZomealBottomBar(2, onNav) }, onBack = { onNav(0) }, onSupport = onSupport,
+        reviewContent = { meal, close -> RatingReviewScreen(provider, meal, onBack = close, onSupport = onSupport, onSubmitted = close) },
+        complaintContent = { meal, close -> MealComplaintScreen(meal, close) })
 }
+
 
 @Composable
 private fun MonthlyUpgradeCard(scheduled:JSONObject?,onClick:()->Unit){
@@ -6516,6 +6403,11 @@ private fun DailyMealCard(
     serviceDate: String = ""
 ) {
     var showMealDetails by remember(slot, serviceDate) { mutableStateOf(false) }
+    // Read the activity's unconsumed insets: some OEM dialog windows report zero navigation insets.
+    val hostView = androidx.compose.ui.platform.LocalView.current
+    val hostBottomPx = androidx.core.view.ViewCompat.getRootWindowInsets(hostView)
+        ?.getInsetsIgnoringVisibility(androidx.core.view.WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+    val mealActionBottomGap = with(LocalDensity.current) { hostBottomPx.toDp() }.coerceAtLeast(32.dp)
     val delivered = status == "DELIVERED"
     val editable = canEdit && status in setOf("SCHEDULED", "CONFIRMED", "PENDING")
     val cancellable = canCancel && status in setOf("SCHEDULED", "CONFIRMED", "PENDING")
@@ -6554,7 +6446,7 @@ private fun DailyMealCard(
                     Spacer(Modifier.fillMaxWidth(.32f))
                 }
             }
-            Surface(Modifier.align(Alignment.CenterEnd).fillMaxWidth(.32f).aspectRatio(1.28f),
+            Surface(Modifier.align(Alignment.CenterEnd).fillMaxWidth(.32f).aspectRatio(1.28f).customerMealImageMotion("$slot-$serviceDate-$meal"),
                 shape = MealPhotoOval, color = Color.White, shadowElevation = 2.dp,
                 border = androidx.compose.foundation.BorderStroke(2.dp, Color.White)) {
                 ApprovedDishImage(choice, Modifier.fillMaxSize().clip(MealPhotoOval))
@@ -6564,33 +6456,71 @@ private fun DailyMealCard(
     if (showMealDetails) {
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { showMealDetails = false },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
         ) {
-        Surface(Modifier.fillMaxSize(), color = Color(0xFFFAFCFA)) {
-        Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            TextButton(onClick = { showMealDetails = false }) { Text("Back", color = BrandDark) }
-            Text("$slot details", color = accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            if(serviceDate.isNotBlank()) Text(formatIsoDate(serviceDate), color = Muted, fontSize = 13.sp)
-            Surface(Modifier.fillMaxWidth(.7f).aspectRatio(1.28f).align(Alignment.CenterHorizontally), shape = MealPhotoOval, color = Color.White) {
-                ApprovedDishImage(choice, Modifier.fillMaxSize().clip(MealPhotoOval))
-            }
-            Text(meal.ifBlank { "Menu not published" }, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(sides.ifBlank { "Details not published" }, color = Muted, fontSize = 14.sp)
-            Text("Status: $label", color = BrandDark, fontSize = 13.sp)
-            if(delivered && review != null) {
-                OutlinedButton(onClick = { showMealDetails = false; onReview() }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), shape = RoundedCornerShape(12.dp)) {
-                    Text(if(review.rating == null) "Rate meal" else "Your review", fontSize = 12.sp)
+            Surface(Modifier.fillMaxSize(), color = Color(0xFFFAFCFA)) {
+                Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { showMealDetails = false }) {
+                            Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = BrandDark)
+                        }
+                        Text(slot, color = accent, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text("zomeal", color = BrandDark, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if(serviceDate.isNotBlank()) Text(formatIsoDate(serviceDate), color = Muted, fontSize = 12.sp)
+                        Surface(Modifier.fillMaxWidth(.84f).heightIn(max = 215.dp).aspectRatio(1.5f).align(Alignment.CenterHorizontally), shape = MealPhotoOval, color = accent.copy(alpha = .09f)) {
+                            ApprovedDishImage(choice, Modifier.padding(10.dp).fillMaxSize().clip(MealPhotoOval))
+                        }
+                        Text(meal.ifBlank { "Menu not published" }, color = Ink, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
+                        Surface(color = if(delivered) Color(0xFFE3F5E5) else accent.copy(alpha = .09f), shape = CircleShape) {
+                            Row(Modifier.padding(horizontal = 11.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(if(delivered) Icons.Outlined.CheckCircle else Icons.Outlined.Schedule, null, tint = if(delivered) Brand else accent, modifier = Modifier.size(15.dp))
+                                Text(label, color = if(delivered) BrandDark else accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                        Surface(Modifier.fillMaxWidth(), color = Color.White, shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Border)) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Included with your meal", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                val included = sides.split('·', ',').map { it.trim() }.filter { it.isNotEmpty() }
+                                if(included.isEmpty()) Text("Details not published", color = Muted, fontSize = 12.sp)
+                                included.forEachIndexed { index, side ->
+                                    if(index > 0) HorizontalDivider(color = Border)
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Icon(Icons.Outlined.Restaurant, null, tint = Brand, modifier = Modifier.size(18.dp))
+                                        Text(side, color = Ink, fontSize = 12.sp, lineHeight = 17.sp)
+                                    }
+                                }
+                            }
+                        }
+                        val note = when {
+                            delivered -> "Your meal has been delivered."
+                            cancellable -> if(slot == "Lunch") "Cancel before 8:00 AM IST on the meal date." else "Cancel before 6:00 PM IST on the meal date."
+                            else -> "Changes and cancellation are unavailable for this meal's current status or cutoff."
+                        }
+                        Surface(color = accent.copy(alpha = .06f), shape = RoundedCornerShape(10.dp)) {
+                            Row(Modifier.padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(if(delivered) Icons.Outlined.LocalShipping else Icons.Outlined.Schedule, null, tint = accent, modifier = Modifier.size(17.dp))
+                                Text(note, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                            }
+                        }
+                    }
+                    if((delivered && review != null) || editable || cancellable) {
+                        Surface(color = Color.White, shadowElevation = 3.dp) {
+                            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = mealActionBottomGap + 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                if(delivered && review != null) {
+                                    Button(onClick = { showMealDetails = false; onReview() }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(containerColor = Brand), shape = RoundedCornerShape(12.dp)) {
+                                        Text(if(review.rating == null) "Rate meal" else "Your review", fontSize = 12.sp)
+                                    }
+                                } else {
+                                    if(cancellable) OutlinedButton(onClick = { showMealDetails = false; onCancel() }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) { Text("Cancel meal", color = BrandDark, fontSize = 12.sp) }
+                                    if(editable) Button(onClick = { showMealDetails = false; onChange() }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(containerColor = Brand), shape = RoundedCornerShape(12.dp)) { Text("Change meal", fontSize = 12.sp) }
+                                }
+                            }
+                        }
+                    }
                 }
-            } else if(editable || cancellable) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if(cancellable) TextButton(onClick = { showMealDetails = false; onCancel() }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp)) { Text("Cancel", color = Muted, fontSize = 12.sp) }
-                    if(editable) OutlinedButton(onClick = { showMealDetails = false; onChange() }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp), shape = RoundedCornerShape(12.dp)) { Text("Change", color = BrandDark, fontSize = 12.sp) }
-                }
-            } else {
-                Text("Changes and cancellation are unavailable for this meal's current status or cutoff.", color = Muted, fontSize = 12.sp)
             }
-        }
-        }
         }
     }
 }

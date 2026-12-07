@@ -423,6 +423,42 @@ internal class SupabaseCustomerRepository(context:Context) {
     fun saveGuestMeals(subscriptionId:String,selections:JSONArray,callback:(JSONObject?,String?)->Unit){rpc("customer_save_guest_meals",JSONObject().put("target_subscription",subscriptionId).put("selections",selections),callback)}
     fun pauseMealGroup(subscriptionId:String,dates:List<String>,slot:String,group:String,callback:(JSONObject?,String?)->Unit){rpc("customer_pause_meal_group",JSONObject().put("target_subscription",subscriptionId).put("target_dates",JSONArray(dates)).put("target_slot",slot.uppercase()).put("target_group",group),callback)}
 
+    // All statuses and all subscriptions, paginated under the existing owner-read RLS policy.
+    fun orderHistory(callback:(List<HistoryOrder>,String?)->Unit) {
+        val userId=prefs.getString("user_id", "").orEmpty()
+        if(!userId.matches(Regex("[a-fA-F0-9-]{36}"))) { callback(emptyList(),"Please sign in again."); return }
+        Thread {
+            try {
+                val result=mutableListOf<HistoryOrder>()
+                var offset=0
+                while(true) {
+                    fun request():Pair<Int,String> {
+                        val select="id,service_date,meal_slot,status,guest_number,menu_items!selected_menu_item_id(name)"
+                        val connection=(URL("$baseUrl/rest/v1/subscription_meals?customer_id=eq.$userId&select=$select&order=service_date.desc,id.desc&limit=500&offset=$offset").openConnection() as HttpURLConnection).apply {
+                            connectTimeout=12000;readTimeout=20000
+                            setRequestProperty("apikey",anonKey);setRequestProperty("Authorization","Bearer ${bearer()}")
+                        }
+                        try {
+                            val code=connection.responseCode
+                            return code to (if(code in 200..299)connection.inputStream else connection.errorStream).bufferedReader().use{it.readText()}
+                        } finally { connection.disconnect() }
+                    }
+                    var response=request()
+                    if(response.first==401 && refreshSessionBlocking()) response=request()
+                    check(response.first in 200..299) { "Could not load complete order history. Please retry." }
+                    val page=JSONArray(response.second)
+                    for(i in 0 until page.length()) {
+                        val row=page.getJSONObject(i)
+                        result.add(HistoryOrder(row.getString("id"),row.getString("service_date"),row.getString("meal_slot"),row.getString("status"),row.optJSONObject("menu_items")?.optString("name").orEmpty(),row.optInt("guest_number")))
+                    }
+                    offset+=page.length()
+                    if(page.length()<500)break
+                }
+                main.post { if(prefs.getString("user_id", "")==userId) callback(result.distinctBy{it.id},null) }
+            } catch(e:Exception) { main.post { callback(emptyList(),e.message?:"Order history unavailable") } }
+        }.start()
+    }
+
     fun deliveredMonths(callback:(JSONObject?,String?)->Unit){rpc("customer_delivered_months",JSONObject(),callback)}
     fun menuUpdateHistory(callback:(JSONObject?,String?)->Unit){rpc("customer_menu_update_history",JSONObject(),callback)}
     fun mealExperiences(month:String?=null,callback:(List<CustomerMealExperience>,String?)->Unit){

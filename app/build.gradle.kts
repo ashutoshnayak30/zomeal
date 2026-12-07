@@ -34,8 +34,8 @@ android {
         applicationId = "com.zomeal.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 14
-        versionName = "1.0.14"
+        versionCode = 18
+        versionName = "1.0.18"
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
         buildConfigField("boolean", "DEVELOPMENT_AUTH", "false")
