@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.focus.FocusRequester
@@ -262,24 +263,21 @@ private fun FlowScaffold(
 ) {
     val resolvedListState = listState ?: rememberLazyListState()
     Scaffold(
-        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
+        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
         containerColor = Color(0xFFF7FAF7),
         topBar = {
-            Column(Modifier.background(Color.White).padding(horizontal = 18.dp, vertical = 12.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)).background(Brush.horizontalGradient(listOf(Color(0xFF006B3B), PBrand, Color(0xFFA9D73D)))).padding(horizontal = 18.dp, vertical = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, "Back", tint = PBrand) }
+                    IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, "Back", tint = Color.White) }
                     Column(Modifier.weight(1f)) {
-                        Text("Step $step of 6", color = PBrand, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Text(title, color = PInk, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("Step $step of 6", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     }
-                    Text("zomeal", color = PBrand, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("zomeal", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
                 }
-                LinearProgressIndicator(
-                    progress = { step / 6f },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(CircleShape),
-                    color = PBrand,
-                    trackColor = PMist
-                )
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    repeat(6) { index -> Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(Color.White.copy(alpha = if (index < step) 1f else 0.35f))) }
+                }
             }
         },
         bottomBar = {
@@ -308,9 +306,12 @@ private fun FlowScaffold(
 }
 
 @Composable
-private fun Section(title: String, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, color = PInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+private fun Section(title: String, subtitle: String? = null, tint: Color = Color.White, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(tint).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            icon?.let { Surface(color = Color(0xFFD8F4E3), shape = RoundedCornerShape(10.dp)) { Icon(it, null, tint = PBrand, modifier = Modifier.padding(8.dp).size(20.dp)) } }
+            Text(title, color = PInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        }
         subtitle?.let { Text(it, color = PMuted, fontSize = 12.sp, lineHeight = 17.sp) }
         content()
     }
@@ -338,17 +339,17 @@ fun BusinessScreen(onBack: () -> Unit, onNext: () -> Unit, activeEdit: Boolean =
     FlowScaffold(1, if (activeEdit) "Edit provider profile" else "Business details", if (activeEdit) "Update the public business information customers see. Your verified login number remains protected." else "Tell us the basic information customers will see. Your draft stays available while you complete setup.", onBack, onNext,
         nextLabel = if (saving) "Saving draft…" else if (activeEdit) "Save profile to draft" else "Save & continue",
         nextEnabled = ProviderDraft.businessName.isNotBlank() && ProviderDraft.contactName.isNotBlank() && ProviderDraft.address.isNotBlank() && !saving) {
-        Section("Provider identity") {
+        Section("Kitchen identity", tint = Color(0xFFEDF9F2), icon = Icons.Outlined.Storefront) {
             Field("Business / kitchen name *", ProviderDraft.businessName, { ProviderDraft.businessName = it }, "e.g. Swaad Ghar")
             Field("Contact person *", ProviderDraft.contactName, { ProviderDraft.contactName = it }, "Authorized representative")
             Text("Food category", color = PInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 listOf("Veg", "Non-Veg", "Both").forEach { option ->
-                    FilterChip(selected = ProviderDraft.category == option, onClick = { ProviderDraft.category = option }, label = { Text(option) })
+                    FilterChip(selected = ProviderDraft.category == option, onClick = { ProviderDraft.category = option }, label = { Text(option, fontSize = 12.sp) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = PBrand, selectedLabelColor = Color.White))
                 }
             }
         }
-        Section("Business location", "This is the kitchen/business address, not your bank address.") {
+        Section("Kitchen location", "Use your kitchen address, not your bank address.", tint = Color(0xFFF0F7FC), icon = Icons.Outlined.LocationOn) {
             Field("Address *", ProviderDraft.address, { ProviderDraft.address = it }, "Building, street and landmark", singleLine = false)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.weight(1f)) { Field("City", ProviderDraft.city, { ProviderDraft.city = it }) }

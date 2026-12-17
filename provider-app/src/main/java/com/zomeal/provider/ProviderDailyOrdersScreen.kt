@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -52,9 +53,12 @@ fun ProviderDailyOrdersScreen(repository: SupabaseProviderRepository, onDashboar
     var error by remember { mutableStateOf<String?>(null) }
     var search by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf("ALL") }
+    var manage by remember(slot, selectedDate) { mutableStateOf(false) }
     var routeAssigning by remember { mutableStateOf(false) }
     var routeMessage by remember { mutableStateOf<String?>(null) }
-    var pendingShare by remember { mutableStateOf<Pair<JSONObject, List<JSONObject>>?>(null) }
+    var showSummary by rememberSaveable { mutableStateOf(false) }
+    var lists by remember(slot,selectedDate){mutableStateOf(false)}
+    var pendingShare by remember(slot,selectedDate) { mutableStateOf<Pair<JSONObject, List<JSONObject>>?>(null) }
     val requests = remember { OperationsRequestGate() }
     DisposableEffect(Unit) { onDispose { requests.invalidate() } }
     fun moveDate(days:Int){
@@ -91,7 +95,7 @@ fun ProviderDailyOrdersScreen(repository: SupabaseProviderRepository, onDashboar
             kotlinx.coroutines.delay(15_000L)
             val activity = context as? androidx.activity.ComponentActivity
             if (activity != null && !activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) continue
-            if (routeAssigning || pendingShare != null || loading) continue
+            if (manage || routeAssigning || pendingShare != null || loading) continue
             val now = Calendar.getInstance(operationsZone)
             val today = isoDate.format(now.time)
             if (observedToday != today) {
@@ -128,12 +132,45 @@ fun ProviderDailyOrdersScreen(repository: SupabaseProviderRepository, onDashboar
     val packageBreakdown=jsonObjects(dashboard?.optJSONArray("package_breakdown"))
     val choices=jsonObjects(dashboard?.optJSONArray("choices"))
 
+    if (manage) DeliveryManager(repository, dashboard?.optString("provider_id").orEmpty(), selectedDate, slot,
+        if (isFinal) manifest else emptyList(), { manage = false }, {
+            manage = false
+            routeMessage = "Routes saved."
+            lists=true
+            load()
+        })
+    if(lists && pendingShare==null) PartnerWorkspace({lists=false},"Delivery lists",
+        "${slot.lowercase().replaceFirstChar(Char::uppercase)} · $selectedDate",
+        confirmButton={TextButton({lists=false}){ Text("Back to orders") }},
+        text={LazyColumn(verticalArrangement=Arrangement.spacedBy(12.dp)){
+            if(loading) item{LinearProgressIndicator(Modifier.fillMaxWidth())}
+            else if(error!=null) item{Text(error.orEmpty())}
+            else {
+                item{RouteTag("${riderGroups.sumOf{it.second.size}} assigned · $unassignedCount pending",unassignedCount>0)}
+                item{Text("Share privately",fontSize=16.sp,fontWeight=FontWeight.Bold)}
+                items(riderGroups){(rider,customers)->
+                    RoutePanel {
+                        RoutePerson(rider.optString("delivery_person"),indianPhoneDisplay(rider.optString("delivery_person_phone")))
+                        Text(customers.groupingBy{it.optString("partner_area").ifBlank{routeLabel(it.optJSONObject("address"))}}.eachCount().entries.joinToString(" · "){"${it.key} (${it.value})"},fontSize=13.sp)
+                        OutlinedButton({pendingShare=rider to customers},Modifier.fillMaxWidth(),enabled=!routeAssigning && rider.optString("delivery_person_phone").isNotBlank(),shape=RoundedCornerShape(12.dp)){
+                            Icon(Icons.Outlined.Send,null,Modifier.size(17.dp))
+                            Text("  Preview WhatsApp list",fontSize=13.sp)
+                        }
+                    }
+                }
+            }
+        }})
     pendingShare?.let { (rider, customers) ->
-        AlertDialog(
-            onDismissRequest = { pendingShare = null },
-            icon = { Icon(Icons.Outlined.PrivacyTip, null, tint = OBrand) },
-            title = { Text("Share private delivery data?") },
-            text = { Text("This sends ${customers.size} assigned customer records only to ${rider.optString("delivery_person")}. Confirm that this is the active delivery person for this route.") },
+        PartnerWorkspace({pendingShare=null},"Message preview","To "+rider.optString("delivery_person"),
+            text={LazyColumn(verticalArrangement=Arrangement.spacedBy(12.dp)){
+                item{RouteTag("$selectedDate · $slot · ${customers.size} to deliver")}
+                item{RoutePanel{
+                    Text("Confirm the rider before sharing private customer details.",fontSize=13.sp)
+                    HorizontalDivider(color=OMist)
+                    Text(deliveryManifestText(slot,selectedDate,rider,customers,false),fontSize=13.sp,lineHeight=19.sp)
+                }}
+                item{Text("The latest assigned list is fetched when you open WhatsApp.",fontSize=12.sp,color=OMuted)}
+            }},
             confirmButton = {
                 Button(onClick = {
                     routeAssigning = true
@@ -157,22 +194,22 @@ fun ProviderDailyOrdersScreen(repository: SupabaseProviderRepository, onDashboar
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
         containerColor = Color(0xFFF7FAF7),
         topBar = {
-            Surface(color = Color.White, shadowElevation = 2.dp) {
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)).background(Brush.horizontalGradient(listOf(Color(0xFF006B3B), OBrand, Color(0xFFA9D73D))))) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onDashboard) { Icon(Icons.Outlined.ArrowBack, "Dashboard", tint = OBrand) }
-                    Column(Modifier.weight(1f)) { Text("Daily orders & routes", color = OInk, fontSize = 20.sp, fontWeight = FontWeight.Bold); Text(if (loading) "Loading meal list…" else if (isFinal) "Final preparation list" else "Provisional preparation list", color = OMuted, fontSize = ProviderType.caption) }
-                    IconButton(onClick = { load() }) { Icon(Icons.Outlined.Refresh, "Refresh", tint = OBrand) }
+                    IconButton(onClick = onDashboard) { Icon(Icons.Outlined.ArrowBack, "Dashboard", tint = Color.White) }
+                    Column(Modifier.weight(1f)) { Text("Daily orders & routes", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold); Text(if (loading) "Loading meal list…" else if (isFinal) "Final preparation list" else "Provisional preparation list", color = Color.White.copy(alpha = 0.9f), fontSize = ProviderType.caption) }
+                    IconButton(onClick = { load() }) { Icon(Icons.Outlined.Refresh, "Refresh", tint = Color.White) }
                 }
             }
         },
         bottomBar = { ProviderNavigation("Orders", onDashboard, {}, onEarnings, onProfile, onCosts) }
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(15.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(start = 15.dp, end = 15.dp, top = 15.dp, bottom = 100.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             item {
                 Surface(color=Color.White,shape=RoundedCornerShape(16.dp),shadowElevation=1.dp){
-                    Row(Modifier.fillMaxWidth().padding(9.dp),verticalAlignment=Alignment.CenterVertically){
+                    Row(Modifier.fillMaxWidth().padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
                         IconButton(onClick={moveDate(-1)}){Icon(Icons.Outlined.ChevronLeft,"Previous date",tint=OBrand)}
-                        OutlinedButton(onClick={openCalendar()},enabled=!routeAssigning,modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(13.dp)){
+                        TextButton(onClick={openCalendar()},enabled=!routeAssigning,modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(13.dp)){
                             Icon(Icons.Outlined.CalendarMonth,null,Modifier.size(18.dp));Spacer(Modifier.width(7.dp))
                             Text(friendlyDate.format(isoDate.parse(selectedDate)?:Date()),fontWeight=FontWeight.Bold,fontSize=12.sp)
                         }
@@ -191,84 +228,58 @@ fun ProviderDailyOrdersScreen(repository: SupabaseProviderRepository, onDashboar
             if (!loading && dashboard != null && !isFinal && !preview) item { OrderNotice("Customer details for $selectedDate unlock after ${operationsCutoff(dashboard)}. Until then, choices may still change.", false) }
             if (!loading && preview) item { OrderNotice("Preview mode is active. Customer details remain hidden until the production cutoff.", false) }
             if(!loading&&dashboard!=null){
-                item{OrderBusinessSummary(slot,metrics,commission)}
-                if(packageBreakdown.isNotEmpty())item{OrderPackageBreakdown(packageBreakdown)}
-                if(choices.isNotEmpty())item{OrderPreparationSummary(choices)}
+                item {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OrderStatusMetric("Active", metrics.optInt("active"), Color(0xFFE5F5EB), OBrand, Modifier.weight(1f))
+                        OrderStatusMetric("Paused", metrics.optInt("paused", manifest.count { it.optString("status") == "PAUSED" }), Color(0xFFFFF5DE), Color(0xFFAD7100), Modifier.weight(1f))
+                        OrderStatusMetric("Cancelled", metrics.optInt("cancelled", manifest.count { it.optString("status") == "CANCELLED" }), Color(0xFFFCECEF), Color(0xFFAF344D), Modifier.weight(1f))
+                    }
+                }
+                item { Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    if(!preview) dashboard?.optString("provider_id")?.takeIf{it.isNotBlank()}?.let { SubscriberAreas(repository,it,orders=true){} }
+                    TextButton(onClick = { showSummary = !showSummary }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (showSummary) "Hide summary" else "Meal summary", fontSize = ProviderType.caption)
+                    Icon(if (showSummary) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
+                } }
+                }
+                if (showSummary) {
+                    item{OrderBusinessSummary(slot,metrics,commission)}
+                    if(packageBreakdown.isNotEmpty())item{OrderPackageBreakdown(packageBreakdown)}
+                    if(choices.isNotEmpty())item{OrderPreparationSummary(choices)}
+                }
             }
+            if (!loading && dashboard != null && !preview && selectedDate == isoDate.format(Date())) item {
+                RoutePanel {
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                        Icon(Icons.Outlined.Route,null,tint=OBrand)
+                        Column(Modifier.weight(1f)){
+                            Text("Delivery routes",fontWeight=FontWeight.Bold,fontSize=16.sp)
+                            Text(if(!isFinal) "Assignment opens after cutoff" else "$unassignedCount pending · ${riderGroups.size} riders assigned",fontSize=12.sp,color=OMuted)
+                        }
+                    }
+                Button(onClick = { manage = true }, enabled = !routeAssigning,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 49.dp),
+                    shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = OBrand)) {
+
+                    Text(if(unassignedCount>0) "Assign riders →" else "Manage riders →", fontSize = ProviderType.body)
+                }
+                if(riderGroups.isNotEmpty()) TextButton({lists=true},Modifier.fillMaxWidth()){Text("Share delivery lists",fontSize=13.sp)}
+                }
+            }
+            routeMessage?.let { message -> item { Text(message, color = OBrand, fontSize = ProviderType.caption) } }
             if (!loading && unlockedForTesting && manifest.isNotEmpty()) {
                 item {
-                    OutlinedTextField(
-                        value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                        leadingIcon = { Icon(Icons.Outlined.Search, null) }, placeholder = { Text("Search name, area or meal") }, shape = RoundedCornerShape(14.dp)
-                    )
+                    RouteSearch(search,"Search name, area or meal"){ search=it }
                 }
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("ALL" to "All", "PAUSED" to "Paused", "CANCELLED" to "Cancelled").forEach { (code,label) ->
-                            FilterChip(statusFilter == code, { statusFilter = code }, { Text(label, fontSize = ProviderType.caption) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp))
+                            FilterChip(colors=FilterChipDefaults.filterChipColors(selectedContainerColor=OBrand,selectedLabelColor=Color.White),selected=statusFilter == code,onClick= { statusFilter = code }, label={ Text(label, fontSize = ProviderType.caption) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp))
                         }
                     }
                 }
-                item {
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Color.White).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Groups, null, tint = OBrand); Spacer(Modifier.width(9.dp)); Column(Modifier.weight(1f)) { Text("${visible.size} meals", color = OInk, fontSize = 18.sp, fontWeight = FontWeight.Bold); Text("Active meals first", color = OMuted, fontSize = ProviderType.caption) }
-                        Text(slot.lowercase().replaceFirstChar(Char::uppercase), color = OBrand, fontWeight = FontWeight.Bold)
-                    }
-                }
-                item {
-                    Button(
-                        onClick = {
-                            if (preview) {
-                                routeMessage = "Sample routes are already assigned by locality and pincode."
-                            } else {
-                                routeAssigning = true; routeMessage = null
-                                repository.autoAssignRoutes(slot,selectedDate) { result ->
-                                    routeAssigning = false
-                                    routeMessage = result.message ?: if (result.success) "Routes assigned successfully" else "Routes could not be assigned"
-                                    if (result.success) load()
-                                }
-                            }
-                        },
-                        enabled = !routeAssigning,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 49.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = OBrand)
-                    ) {
-                        if (routeAssigning) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                        else Icon(Icons.Outlined.Route, null)
-                        Spacer(Modifier.width(7.dp)); Text("Assign routes by area & pincode", fontWeight = FontWeight.Bold)
-                    }
-                    routeMessage?.let { Text(it, color = if (it.contains("could not", true)) Color(0xFFB23A32) else OBrand, fontSize = ProviderType.caption, modifier = Modifier.padding(top = 5.dp)) }
-                    Text("Customers in the same locality and pincode stay together. Each active delivery person receives up to 100 meals per route batch.", color = OMuted, fontSize = ProviderType.caption, lineHeight = 14.sp, modifier = Modifier.padding(top = 5.dp))
-                }
-                if (riderGroups.isNotEmpty() || unassignedCount > 0) {
-                    item {
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.Share, null, tint = OBrand)
-                                Spacer(Modifier.width(8.dp))
-                                Column { Text("Share delivery lists", color = OInk, fontSize = 15.sp, fontWeight = FontWeight.Bold); Text("One private WhatsApp list per assigned rider", color = OMuted, fontSize = ProviderType.caption) }
-                            }
-                            riderGroups.forEach { (rider, customers) ->
-                                val phone = rider.optString("delivery_person_phone")
-                                val areas = customers.map { routeLabel(it.optJSONObject("address")) }.distinct()
-                                HorizontalDivider(color = Color(0xFFE5ECE7))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(rider.optString("delivery_person"), color = OInk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                        Text("${customers.size} meals · ${areas.size} areas · ${indianPhoneDisplay(phone)}", color = OMuted, fontSize = ProviderType.caption)
-                                    }
-                                    Button(
-                                        onClick = { pendingShare = rider to customers },
-                                        enabled = phone.isNotBlank() && !routeAssigning,
-                                        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 7.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF128C4A))
-                                    ) { Icon(Icons.Outlined.Send, null, Modifier.size(16.dp)); Spacer(Modifier.width(5.dp)); Text("WhatsApp", fontSize = ProviderType.caption) }
-                                }
-                            }
-                            if (unassignedCount > 0) Text("$unassignedCount orders are not assigned and will not be shared.", color = Color(0xFFB35B00), fontSize = ProviderType.caption, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
+                if(riderGroups.isNotEmpty() && selectedDate!=isoDate.format(Date())) item {
+                    TextButton({lists=true}){Text("View delivery lists")}
                 }
                 grouped.forEach { (area, customers) ->
                     item { Text(area, color = OBrand, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp)) }
@@ -277,6 +288,19 @@ fun ProviderDailyOrdersScreen(repository: SupabaseProviderRepository, onDashboar
             }
             if (!loading && isFinal && !preview && manifest.isEmpty()) item { OrderNotice("No ${slot.lowercase()} meals found for $selectedDate.", false) }
             item { Spacer(Modifier.height(5.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun OrderStatusMetric(label: String, count: Int, background: Color, foreground: Color, modifier: Modifier) {
+    Surface(modifier, color = background, shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            Icon(when (label) { "Paused" -> Icons.Outlined.PauseCircle; "Cancelled" -> Icons.Outlined.Cancel; else -> Icons.Outlined.Groups }, null, tint = foreground, modifier = Modifier.size(20.dp))
+            Text(count.toString(), color = foreground, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+            Text(label, color = foreground, fontSize = ProviderType.caption)
         }
     }
 }
@@ -334,14 +358,15 @@ private fun CustomerOrderCard(customer: JSONObject) {
     Surface(color = Color.White, shape = RoundedCornerShape(16.dp), shadowElevation = 1.dp) {
         Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.Top) {
-                Box(Modifier.size(39.dp).clip(CircleShape).background(OMist), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Person, null, tint = OBrand) }
-                Spacer(Modifier.width(9.dp))
-                Column(Modifier.weight(1f)) { Text(customer.optString("customer_name").ifBlank { "Customer" }, color = OInk, fontSize = 14.sp, fontWeight = FontWeight.Bold); Text(phone, color = OMuted, fontSize = ProviderType.caption) }
+                RoutePerson(customer.optString("customer_name").ifBlank{"Customer"},listOf(phone,customer.optString("partner_area")).filter{it.isNotBlank()}.joinToString(" · "),Modifier.weight(1f))
                 StatusBadge(customer.optString("status"))
             }
             Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.RestaurantMenu, null, tint = OBrand, modifier = Modifier.size(17.dp)); Spacer(Modifier.width(6.dp)); Text("${customer.optString("meal_type").lowercase().replaceFirstChar(Char::uppercase)} · ${customer.optString("main_course").ifBlank { "Default main course" }}", color = OInk, fontSize = ProviderType.caption, fontWeight = FontWeight.SemiBold) }
             if (!isPreparationMeal(customer)) Text("Do not prepare or deliver", color = Color(0xFFB35B00), fontSize = ProviderType.caption, fontWeight = FontWeight.Bold)
-            else Text("Delivery: ${customer.optString("delivery_person").ifBlank { "Not assigned" }}", color = if (customer.optString("delivery_person").isBlank()) Color(0xFFB35B00) else OBrand, fontSize = ProviderType.caption, fontWeight = FontWeight.SemiBold)
+            else Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(OMist).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.LocalShipping, null, tint = OBrand, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
+                Text("Delivery: ${customer.optString("delivery_person").ifBlank { "Not assigned" }}", color = if (customer.optString("delivery_person").isBlank()) Color(0xFFB35B00) else OBrand, fontSize = ProviderType.caption, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }
@@ -351,7 +376,7 @@ private fun formatRate(value:Double):String=if(value%1.0==0.0)value.toInt().toSt
 
 @Composable private fun StatusBadge(status: String) { Surface(color = OMist, shape = CircleShape) { Text(status.replace('_',' ').lowercase().replaceFirstChar(Char::uppercase), color = OBrand, fontSize = ProviderType.caption, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) } }
 
-@Composable private fun SlotOrderButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) { Button(onClick, modifier.heightIn(min = 48.dp), enabled = enabled, shape = RoundedCornerShape(13.dp), colors = ButtonDefaults.buttonColors(containerColor = if(selected) OBrand else Color.White, contentColor = if(selected) Color.White else OInk)) { Icon(icon,null); Spacer(Modifier.width(6.dp)); Text(label,fontWeight=FontWeight.Bold) } }
+@Composable private fun SlotOrderButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) { Button(onClick, modifier.heightIn(min = 48.dp), enabled = enabled, shape = RoundedCornerShape(13.dp), colors = ButtonDefaults.buttonColors(containerColor = if(!selected) Color.White else if(label=="Lunch") Color(0xFFFFF2D6) else Color(0xFFEDE9FF), contentColor = if(!selected) OInk else if(label=="Lunch") Color(0xFF904900) else Color(0xFF593F9E))) { Icon(icon,null); Spacer(Modifier.width(6.dp)); Text(label,fontSize=14.sp,fontWeight=FontWeight.Bold) } }
 
 @Composable private fun OrderNotice(text: String, error: Boolean) { Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if(error) Color(0xFFFFECEA) else Color(0xFFEAF5EC)).padding(13.dp)) { Icon(if(error) Icons.Outlined.ErrorOutline else Icons.Outlined.LockClock,null,tint=if(error) Color(0xFFB23A32) else OBrand); Spacer(Modifier.width(8.dp)); Text(text,color=if(error) Color(0xFF8D302A) else Color(0xFF345C43),fontSize = ProviderType.caption,lineHeight=16.sp) } }
 

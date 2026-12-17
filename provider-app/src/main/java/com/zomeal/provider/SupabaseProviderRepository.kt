@@ -419,6 +419,17 @@ class SupabaseProviderRepository(context: Context) {
         else callback(null, errorMessage(json, "Dashboard could not be loaded"))
     }
 
+    internal fun routeRequest(kitchen:String, plan:JSONObject? = null, name:String? = null, mobile:String? = null,
+        done:(JSONObject?,String?)->Unit) {
+        val body = (plan ?: JSONObject()).put("kitchen",kitchen)
+        if (mobile != null) body.put("mobile",mobile).put("rider_name",name)
+        val action = if (plan == null) "partner_riders" else "partner_save_routes"
+        requestAsync("/rest/v1/rpc/$action",body,true) { code,json ->
+            if (code in 200..299) done(json,null)
+            else done(null,if(code == 409) "This mobile number is already registered." else errorMessage(json,"Could not update deliveries. Refresh and retry."))
+        }
+    }
+
     fun loadDeliveryShare(slot: String, date: String, riderId: String, callback: (JSONObject?, String?) -> Unit) = requestAsync(
         path = "/rest/v1/rpc/provider_delivery_share",
         body = JSONObject().put("target_slot", slot).put("target_date", date).put("target_rider", riderId), authenticated = true
@@ -557,6 +568,15 @@ class SupabaseProviderRepository(context: Context) {
     fun datedMenuChanges(payload:JSONObject?=null,callback:(JSONObject?,String?)->Unit)=requestAsync(
         "/rest/v1/rpc/provider_dated_menu_changes",JSONObject().put("payload",payload?:JSONObject.NULL),true
     ){code,json->if(code in 200..299)callback(json,null) else callback(null,errorMessage(json,"Menu changes unavailable"))}
+    internal fun subscribers(kitchen:String, details:Boolean, row:JSONObject?=null, label:String?=null,
+        done:(JSONObject?,String?)->Unit) {
+        val body=JSONObject().put("kitchen",kitchen).put("details",details)
+        if(row!=null) body.put("target_subscription",row.getString("id")).put("expected_address",row.getJSONObject("address")).put("label",label)
+        requestAsync("/rest/v1/rpc/partner_subscribers",body,true) { code,json ->
+            if(code in 200..299) done(json,null) else done(null,errorMessage(json,"Could not update subscriber list"))
+        }
+    }
+
     fun loadNotifications(callback: (JSONObject?, String?) -> Unit) = requestAsync(
         path = "/rest/v1/rpc/provider_notification_feed",
         body = JSONObject().put("target_limit", 75), authenticated = true
