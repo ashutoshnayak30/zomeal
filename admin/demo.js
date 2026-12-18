@@ -8,6 +8,9 @@
  const view=document.createElement('section');view.id='demoView';view.className='view hidden';document.querySelector('#content').append(view);
  view.innerHTML=`<div class="workspace-head"><div><h2>Demo workspace</h2><p>Super Administrator only · controlled credits and isolated kitchen previews</p></div><button data-refresh>Refresh history</button></div>
  <p class="workspace-note">Wallet credits are spendable: using them can create real meal charges and provider earnings. No payment or revenue is recorded when issuing a credit. Provider previews are entirely separate from live business data.</p>
+ <section class="panel demo-panel"><h3>Demo payments · No money moves</h3>
+ <p>Simulated requests only. This never completes, cancels or debits a live payout.</p>
+ <div data-simulator></div></section>
  <p data-message role="status" aria-live="polite"></p><div class="demo-grid">
  <section class="panel demo-panel"><h3>Customer wallet credit</h3><form data-lookup><label>Customer mobile number<input name="phone" type="tel" required placeholder="10-digit number or +91"></label><button>Find account</button></form><div data-account></div>
  <form data-credit hidden><label>Credit amount · ₹<input name="amount" type="number" min="1" max="50000" step="0.01" required></label><label>Internal reason (not shown in app)<input name="reason" minlength="10" maxlength="500" required placeholder="Demo walkthrough with customer"></label><p>App description: <b>Wallet credit</b>. Meal schedules and paused plans remain unchanged.</p><button>Add wallet credit</button></form></section>
@@ -18,7 +21,46 @@
  const amount=value=>{if(!/^\d+(\.\d{1,2})?$/.test(value))throw Error('Use an amount with at most two decimal places');return Math.round(Number(value)*100);};
  function lock(value){busy=value;view.querySelectorAll('button,input,select').forEach(el=>el.disabled=value);}
  async function operation(fn){if(busy)return;const epoch=sessionEpoch;lock(true);msg.textContent='Working…';try{await fn();}catch(e){if(epoch===sessionEpoch)msg.textContent=e.message;}finally{lock(false);}}
- async function refresh(){const g=++generation;const d=await rpc({action:'list'});if(g!==generation)return;view.querySelector('[data-credits]').innerHTML=d.credits.length?`<table><thead><tr><th>Customer</th><th>Credit</th><th>Current balance</th><th>Internal reason</th><th>State</th></tr></thead><tbody>${d.credits.map(c=>`<tr><td>${esc(c.full_name)}<br>${esc(c.phone)}</td><td>${money(c.amount_paise)}</td><td>${money(c.balance_paise)}</td><td>${esc(c.reason)}</td><td>${c.reversed_at?'Reversed':`<button data-reverse="${esc(c.id)}" data-amount="${c.amount_paise}" data-phone="${esc(c.phone)}">Reverse credit</button>`}</td></tr>`).join('')}</tbody></table>`:'No demo credits issued.';
+ const sandbox=view.querySelector('[data-simulator]');
+ const simulate=payload=>api.businessDashboard.workspace('admin_payment_simulator',{payload});
+ async function loadRuns(g){
+  try{
+   const data=await simulate({action:'list'});
+   if(g!==generation)return;
+   sandbox.replaceChildren();
+   for(const a of data.accounts||[]){
+    const box=document.createElement('section');sandbox.append(box);
+    const current=(a.runs||[]).find(r=>!['PAID','CANCELLED'].includes(r.status));
+    box.innerHTML='<h4>'+esc(a.name)+'</h4>';
+    if(!a.active){box.append('Enable a provider demo session below to start.');continue}
+    const next={PENDING:'APPROVED',APPROVED:'PROCESSING',PROCESSING:'PAID'};
+    const labels={PENDING:'Simulate approval',APPROVED:'Simulate processing',PROCESSING:'Simulate paid'};
+    if(current){
+     box.insertAdjacentHTML('beforeend','<p>DEMO · '+esc(current.status)+' · '+money(current.amount_paise)+' · '+esc(current.preferred_method)+'</p><button data-step="'+next[current.status]+'">'+labels[current.status]+'</button> <button data-step="CANCELLED">Cancel simulation</button>');
+    }else{
+     box.insertAdjacentHTML('beforeend','<label>Demo amount (₹1,000–₹1,00,000)<input type="number" min="1000" max="100000" step="0.01" value="1516.70"></label> <select aria-label="Demo method"><option>UPI</option><option value="BANK_TRANSFER">Bank transfer</option><option>CASH</option></select> <button data-step="PENDING">Start demo payout</button>');
+    }
+    for(const b of box.querySelectorAll('[data-step]'))b.onclick=()=>operation(async()=>{
+     const action=b.dataset.step;
+     const payload={provider_id:a.id,action,id:current?.id||crypto.randomUUID()};
+     if(!current){payload.amount=amount(box.querySelector('input').value);payload.method=box.querySelector('select').value;
+      if(payload.amount<100000||payload.amount>10000000)throw Error('Use ₹1,000 to ₹1,00,000');}
+     const epoch=sessionEpoch;
+     await simulate(payload);
+     if(epoch!==sessionEpoch)return;
+     await loadRuns(++generation);
+     if(epoch===sessionEpoch)msg.textContent='Demo: '+action+' · No money sent.';
+    });
+    for(const r of a.runs||[]){
+     if(r.status!=='PAID')continue;
+     const detail=document.createElement('details');
+     detail.innerHTML='<summary>DEMO · Paid · '+money(r.amount_paise)+' · View receipt</summary><p>Simulation only — no payment made. Not proof of transfer.</p><p>'+esc(a.name)+' · '+esc(r.preferred_method)+' · '+esc(new Date(r.paid_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}))+' IST</p><p>'+esc(r.payment_reference)+'</p>';
+     box.append(detail);
+    }
+   }
+  }catch(e){if(g===generation)sandbox.textContent='Demo payments unavailable. Refresh to retry.';}
+ }
+ async function refresh(){const g=++generation;const d=await rpc({action:'list'});if(g!==generation)return;void loadRuns(g);view.querySelector('[data-credits]').innerHTML=d.credits.length?`<table><thead><tr><th>Customer</th><th>Credit</th><th>Current balance</th><th>Internal reason</th><th>State</th></tr></thead><tbody>${d.credits.map(c=>`<tr><td>${esc(c.full_name)}<br>${esc(c.phone)}</td><td>${money(c.amount_paise)}</td><td>${money(c.balance_paise)}</td><td>${esc(c.reason)}</td><td>${c.reversed_at?'Reversed':`<button data-reverse="${esc(c.id)}" data-amount="${c.amount_paise}" data-phone="${esc(c.phone)}">Reverse credit</button>`}</td></tr>`).join('')}</tbody></table>`:'No demo credits issued.';
  view.querySelector('[data-sessions]').innerHTML=d.providers.map(p=>`<div class="demo-session"><b>${esc(p.display_name)}</b><span>${p.sample_count} samples · ${p.enabled&&new Date(p.expires_at)>new Date()?'Enabled':'Inactive'} · expires ${esc(new Date(p.expires_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}))} IST</span>${p.enabled?`<button data-disable="${esc(p.provider_id)}">Remove demo from app</button>`:''}</div>`).join('')||'No provider demos.';
  view.querySelectorAll('[data-reverse]').forEach(b=>b.onclick=()=>{if(confirm(`Subtract ${money(b.dataset.amount)} from ${b.dataset.phone}? Ledger history and orders are retained.`))operation(async()=>{await rpc({action:'reverse',id:b.dataset.reverse});await refresh();msg.textContent='Credit reversed. Ledger history preserved.';});});
  view.querySelectorAll('[data-disable]').forEach(b=>b.onclick=()=>operation(async()=>{await rpc({action:'provider_disable',provider_id:b.dataset.disable});await refresh();msg.textContent='Provider demo disabled. No live customers were removed.';}));}
@@ -28,5 +70,5 @@
  cf.onsubmit=e=>{e.preventDefault();if(!account||busy)return;let paise;try{paise=amount(cf.elements.amount.value);}catch(error){msg.textContent=error.message;return;}if(!confirm(`Add ${money(paise)} to ${account.name||'Customer'} (${account.phone}) as spendable wallet credit?`))return;operation(async()=>{const result=await rpc({action:'credit',phone:account.phone,customer_id:account.id,amount_paise:paise,reason:cf.elements.reason.value,request_id:requestId});account=null;cf.hidden=true;requestId=null;view.querySelector('[data-account]').textContent='';await refresh();msg.textContent=result.already_applied?'Request already processed; no duplicate credit added.':'Wallet credited. Refresh the customer app wallet.';});};
  pf.onsubmit=e=>{e.preventDefault();operation(async()=>{await rpc({action:'provider_enable',provider_id:pf.elements.provider.value,sample_count:Number(pf.elements.count.value),lunch_paise:amount(pf.elements.lunch.value),dinner_paise:amount(pf.elements.dinner.value)});await refresh();msg.textContent='Demo enabled for 7 days. Refresh provider Home and choose Open demo.';});};
  view.querySelector('[data-refresh]').onclick=()=>operation(async()=>{await refresh();msg.textContent='History refreshed.';});
- new MutationObserver(()=>{if(document.querySelector('#dashboard').classList.contains('hidden')){sessionEpoch++;generation++;account=null;requestId=null;cf.hidden=true;view.classList.add('hidden');msg.textContent='';lookup.reset();cf.reset();pf.reset();view.querySelector('[data-account]').textContent='';view.querySelector('[data-credits]').textContent='';view.querySelector('[data-sessions]').textContent='';}}).observe(document.querySelector('#dashboard'),{attributes:true,attributeFilter:['class']});
+ new MutationObserver(()=>{if(document.querySelector('#dashboard').classList.contains('hidden')){sandbox.replaceChildren();sessionEpoch++;generation++;account=null;requestId=null;cf.hidden=true;view.classList.add('hidden');msg.textContent='';lookup.reset();cf.reset();pf.reset();view.querySelector('[data-account]').textContent='';view.querySelector('[data-credits]').textContent='';view.querySelector('[data-sessions]').textContent='';}}).observe(document.querySelector('#dashboard'),{attributes:true,attributeFilter:['class']});
 })();
