@@ -4,3 +4,42 @@
 .reconciliation-panel{margin-top:18px;padding:22px}.reconciliation-panel .detail-card-head{margin-bottom:14px}.reconciliation-filters{display:flex;gap:12px;margin-bottom:16px}.reconciliation-filters label,.external-entry label,.reversal-row label{display:grid;gap:6px;color:#526159;font-weight:700}.reconciliation-filters input,.external-entry input,.external-entry select,.reversal-row input{border:1px solid #cfddd4;border-radius:10px;padding:10px 12px;font:inherit;background:#fff}.finance-stats.compact{grid-template-columns:repeat(4,1fr)}.finance-stat.warning strong{color:#966700}.finance-stat.danger strong{color:#a42f27}.reconciliation-ok{padding:18px;border-radius:13px;background:#e8f6ed;color:#08783f;font-weight:750;margin:14px 0}.reconciliation-panel h4{font-size:17px;margin:18px 0 8px}.table-scroll{overflow:auto}.table-scroll code{font-size:12px;white-space:nowrap}.external-entry,.journal-section{border-top:1px solid #e1e9e4;margin-top:18px;padding-top:16px}.external-entry summary,.journal-section summary{cursor:pointer;color:#08783f;font-weight:800;font-size:16px}.external-entry form{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin-top:15px}.external-entry .wide{grid-column:span 3}.external-entry button{align-self:end;height:42px;border:0;border-radius:10px}.reversal-row td{background:#fff8e7}.reversal-row form{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:end}.reversal-row button{height:40px;padding:0 14px;border-radius:9px;border:1px solid #b23a32;background:#fff;color:#b23a32;font-weight:700}.reversal-row .primary{border-color:#08783f;background:#08783f;color:#fff}
 @media(max-width:1000px){.finance-controls{grid-template-columns:1fr}.test-warning{grid-column:auto}.finance-stats,.finance-stats.compact{grid-template-columns:repeat(2,1fr)}.payout-row{grid-template-columns:1.5fr 1fr 1fr auto}.payout-row .payout-date{display:none}.finance-detail-grid{grid-template-columns:1fr}.external-entry form{grid-template-columns:1fr 1fr}.external-entry .wide{grid-column:span 1}}
 @media(max-width:700px){.finance-heading,.finance-toolbar{align-items:stretch;flex-direction:column}.finance-stats,.finance-stats.compact{grid-template-columns:1fr 1fr}.payout-row{grid-template-columns:1fr auto}.payout-row .payout-method,.payout-row .payout-balance{display:none}.finance-summary{grid-template-columns:1fr}.finance-view{font-size:14px}.reconciliation-panel{padding:15px}.reconciliation-filters,.external-entry form,.reversal-row form{display:grid;grid-template-columns:1fr}.external-entry .wide{grid-column:auto}}
+/* Partner settlements */
+#payoutsView .pay-layout{display:flex;align-items:flex-start;gap:16px;font-size:13px;color:#10241c}
+.pay-layout>div{min-width:0;flex:1}
+#payoutsView .pay-layout h2{font-size:21px;line-height:1.2;letter-spacing:-.45px}
+#payoutsView .pay-layout h3{font-size:15px;margin:0 0 12px}
+#payoutsView .pay-layout p,.pay-layout small{font-size:12px;color:#55625d}
+#payoutsView .pay-layout button{font-size:12px;border-radius:10px;cursor:pointer;padding:10px}
+#payoutsView .pay-layout .primary{background:#006a40;color:white}
+#payoutsView .pay-layout button:disabled{opacity:.5;cursor:not-allowed}
+#payoutsView #payoutStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:14px 0}
+#payoutStats article{background:#fff1d9;border-radius:14px;padding:14px 10px;overflow-wrap:anywhere}
+#payoutStats article:nth-child(2){background:#e5f1ff}
+#payoutStats article:nth-child(3){background:#def7e9}
+#payoutStats article:nth-child(4){background:#ffebea}
+#payoutStats strong{display:block;font-size:clamp(15px,1.45vw,24px);margin:7px 0;font-variant-numeric:tabular-nums}
+.pay-insights{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+.pay-insights section,.pay-review{border-radius:16px;padding:16px;background:white;border:1px solid #dbe6df}
+.pay-insights button,.pay-review button:not(.pay-close){display:block;width:100%;margin-top:10px;border:1px solid #d8e6de;background:#fff2d8;color:#6a3904;text-align:left}
+.pay-insights #checkBank{background:#ffefee;color:#943323}
+.pay-bars{height:100px;display:flex;justify-content:space-around;align-items:end;background:repeating-linear-gradient(#e7eee9 0 1px,transparent 1px 24px)}
+.pay-bars div{text-align:center;font-size:11px;width:9%}
+.pay-bars i{display:block;background:linear-gradient(#2eb35c,#00753c);border-radius:4px 4px 0 0;margin-bottom:5px}
+#payoutsView .pay-grid{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;align-items:center;gap:6px;text-align:left;color:#19322b;background:white;border:0;border-bottom:1px solid #e2ebe6;width:100%;padding:11px;overflow-wrap:anywhere}
+#payoutsView .pay-grid:hover,#payoutsView .pay-grid.picked{background:#ddf6e6}
+.pay-grid small{background:#edf3ef;border-radius:8px;text-align:center;padding:6px;font-size:10px}
+.pay-review{position:sticky;top:12px;width:27%;min-width:252px;max-height:calc(100vh - 24px);overflow:auto;overflow-wrap:anywhere}
+.pay-review dl{display:grid;grid-template-columns:1fr 1fr;gap:16px 4px;border-block:1px solid #dfebe4;padding:20px 0}
+.pay-review dd{text-align:right;font-weight:600;margin:0}
+.pay-review .pay-close{float:right;background:none;border:none}
+.pay-review .pay-net{background:#dcf8e7;color:#005734;border-radius:12px;padding:14px;display:flex;justify-content:space-between;gap:8px}
+.pay-review button:not(.pay-close){background:white;text-align:center;color:#005431}
+body:has(#payoutsView:not(.hidden)) .sidebar{background:#004b34}
+body:has(#payoutsView:not(.hidden)) .sidebar button[data-view=payouts]{background:#c2f3cf;color:#00351c}
+@media(max-width:1200px){
+#payoutsView .pay-layout{display:block}
+.pay-review{position:static;width:100%;max-height:none;margin:12px 0}
+#payoutsView #payoutStats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:650px){.pay-insights{grid-template-columns:1fr}#payoutsView .pay-grid{grid-template-columns:1fr 1fr}}
