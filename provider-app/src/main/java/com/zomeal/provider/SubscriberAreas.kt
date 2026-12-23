@@ -17,13 +17,14 @@ import androidx.compose.ui.unit.sp
 import org.json.JSONObject
 
 @Composable
-internal fun SubscriberAreas(repo:SupabaseProviderRepository,kitchen:String,orders:Boolean=false,onUnread:(Int)->Unit) {
+internal fun SubscriberAreas(repo:SupabaseProviderRepository,kitchen:String,orders:Boolean=false,onSaved:()->Unit={},onUnread:(Int)->Unit) {
     var summary by remember { mutableStateOf<JSONObject?>(null) }
     var open by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf("") }
+    var rider by remember { mutableStateOf("") }
     var label by remember { mutableStateOf("") }
     var request by remember { mutableIntStateOf(0) }
     var pendingOnly by remember { mutableStateOf(!orders) }
@@ -33,14 +34,14 @@ internal fun SubscriberAreas(repo:SupabaseProviderRepository,kitchen:String,orde
         val token=++request
         busy=true
         error=""
-        repo.subscribers(kitchen,open,row,label.trim()) { data,message ->
+        repo.subscribers(kitchen,open,row,label.trim(),rider) { data,message ->
             if(token==request) {
                 busy=false
                 error=message.orEmpty()
                 if(data!=null) {
                     val changed=summary?.optInt("new_count")!=data.optInt("new_count")
                     summary=data
-                    if(row!=null) { editing=""; query=""; if(data.optInt("missing")==0) { pendingOnly=false; if(!orders) open=false } }
+                    if(row!=null) { onSaved(); editing=""; query=""; if(data.optInt("missing")==0) { pendingOnly=false; if(!orders) open=false } }
                     if(changed || row!=null) repo.loadNotifications { feed,_ -> feed?.let { onUnread(it.optInt("unread_count")) } }
                 }
             }
@@ -80,7 +81,7 @@ internal fun SubscriberAreas(repo:SupabaseProviderRepository,kitchen:String,orde
         fun cancel(){ if(!busy) editing="" }
         PartnerWorkspace({cancel()},"Set delivery area","Subscriber details",
             confirmButton={Button({fetch(editRow)},Modifier.fillMaxWidth(),enabled=!busy && label.trim().length>=2 && label.any(Char::isLetter),
-                colors=ButtonDefaults.buttonColors(containerColor=green)){Text("Save area")}},
+                colors=ButtonDefaults.buttonColors(containerColor=green)){Text("Save details")}},
             dismissButton={TextButton({cancel()}){Text("Back")}},
             text={LazyColumn(verticalArrangement=Arrangement.spacedBy(12.dp)){
                 item {
@@ -91,6 +92,19 @@ internal fun SubscriberAreas(repo:SupabaseProviderRepository,kitchen:String,orde
                 }
                 item { OutlinedTextField(label,{label=it.take(80)},Modifier.fillMaxWidth(),enabled=!busy,singleLine=true,
                     shape=RoundedCornerShape(13.dp),label={Text("Area or landmark")},placeholder={Text("ITER, OUAT, Jagamara…")}) }
+                val team=summary?.optJSONArray("riders")?.let { list -> List(list.length()) { list.getJSONObject(it) } }.orEmpty()
+                item { Text("Regular rider · Lunch & dinner",fontWeight=FontWeight.Bold) }
+                if(team.isEmpty()) item { Text("Add riders in Orders → Manage riders. You can save the area first.",fontSize=13.sp) }
+                else items(team) { person ->
+                    val id=person.getString("id")
+                    Surface(onClick={rider=id},enabled=!busy,shape=RoundedCornerShape(12.dp),
+                        color=if(rider==id) Color(0xFFE1F6EA) else Color.White) {
+                        Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=Alignment.CenterVertically) {
+                            RadioButton(rider==id,null)
+                            Text(person.getString("name")+" · "+person.getString("phone").takeLast(4),Modifier.padding(start=10.dp))
+                        }
+                    }
+                }
                 if(error.isNotBlank()) item {Text(error,color=Color.Red)}
                 val tags=rows.sortedByDescending{it.optJSONObject("address")?.optString("pincode")==editRow.optJSONObject("address")?.optString("pincode")}.map{it.optString("area")}.filter{it.isNotBlank()&&it!="null"}.distinct()
                 if(tags.isNotEmpty()) item {Text("Saved areas",color=green,fontSize=13.sp)}
@@ -124,8 +138,8 @@ internal fun SubscriberAreas(repo:SupabaseProviderRepository,kitchen:String,orde
                             HorizontalDivider(color=Color(0xFFE4F0EB))
                             Row(verticalAlignment=Alignment.CenterVertically){
                                 Box(Modifier.weight(1f)){ RouteTag(area.ifBlank{"Area needed"},area.isBlank()) }
-                                TextButton({editing=id;label=area},enabled=!busy){
-                                    Text(if(area.isBlank())"Set area →" else "Edit area",color=green,fontSize=13.sp)
+                                TextButton({editing=id;label=area;rider=row.optString("regular_rider").takeUnless { it=="null" }.orEmpty()},enabled=!busy){
+                                    Text(if(area.isBlank())"Set area →" else "Area & rider",color=green,fontSize=13.sp)
                                 }
                             }
                         }

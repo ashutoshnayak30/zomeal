@@ -1,5 +1,9 @@
 package com.zomeal.app
 
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+
 import android.os.Bundle
 import android.os.Build
 import android.Manifest
@@ -823,6 +827,7 @@ private fun ProviderListScreen() {
     }
 
     if (showNoSubscriptionHome) {
+        CustomerExitPrompt()
         NoSubscriptionHomeScreen(
             hasSavedPlan = pendingCheckoutState != null,
             onProfile = { showDiscoveryProfile=true },
@@ -845,6 +850,9 @@ private fun ProviderListScreen() {
         return
     }
 
+    if (!changingProvider && !CustomerProfileStore.relocating && selectedProvider == null) {
+        CustomerExitPrompt()
+    }
     BackHandler(enabled = (changingProvider||CustomerProfileStore.relocating) && selectedProvider == null) { cancelProviderBrowse() }
 
     BackHandler(enabled = selectedProvider != null) { selectedProvider = null }
@@ -1438,27 +1446,22 @@ private fun ZomealBottomBar(selected: Int, onSelect: (Int) -> Unit) {
         Triple("Profile", Icons.Filled.Person, Icons.Outlined.Person),
         Triple("Pause Plan", Icons.Filled.PauseCircle, Icons.Outlined.PauseCircle)
     )
-    CustomerNavigationSurface(listOf(0, 1, 4, 2, 3).indexOf(selected).coerceAtLeast(0), Modifier.fillMaxWidth().navigationBarsPadding().background(Color.White)) {
-        NavigationBar(
-            modifier = Modifier.fillMaxWidth().height(66.dp),
-            containerColor = Color.Transparent,
-            tonalElevation = 0.dp,
-            windowInsets = WindowInsets(0, 0, 0, 0)
-        ) {
-            // Stable route IDs keep existing Orders/Profile destinations unchanged.
-            listOf(0, 1, 4, 2, 3).forEach { index ->
-                val item = items[index]
-                NavigationBarItem(
-                    selected = selected == index,
-                    onClick = { onSelect(index) },
-                    icon = { CustomerNavIcon(selected == index) { Icon(if (selected == index) item.second else item.third, item.first, modifier = Modifier.size(20.dp)) } },
-                    label = { Text(item.first, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                    alwaysShowLabel = true,
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Brand, selectedTextColor = Brand,
-                        indicatorColor = Color.Transparent, unselectedIconColor = Muted, unselectedTextColor = Muted
-                    )
-                )
+    Row(
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)
+            .background(Color(0xFF004A34), CircleShape).padding(5.dp).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        // Keep Pause Plan in the centre without changing the route IDs.
+        listOf(0, 1, 4, 2, 3).forEach { index ->
+            val item = items[index]
+            val active = selected == index
+            Box(
+                Modifier.weight(1f).height(48.dp).clip(CircleShape)
+                    .background(if (active) Color(0xFF107653) else Color.Transparent)
+                    .selectable(active, role = Role.Tab, onClick = { onSelect(index) }),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(if (active) item.second else item.third, item.first, Modifier.size(26.dp), tint = Color.White)
             }
         }
     }
@@ -3109,14 +3112,16 @@ private fun NoSubscriptionHomeScreen(hasSavedPlan:Boolean,onFindPlan: () -> Unit
 @Composable private fun LegalPolicyScreen(state: PrototypeState, onBack: () -> Unit, policyOverride:String?=null) {
     val context = LocalContext.current
     val policyId = policyOverride ?: when(state) { PrototypeState.TERMS -> "terms"; PrototypeState.PRIVACY -> "privacy"; PrototypeState.REFUND_POLICY -> "refund"; else -> "pause" }
-    val title = remember(policyId) { JSONObject(context.assets.open("legal-policies.json").bufferedReader().use{it.readText()}).getJSONObject("policies").getJSONObject(policyId).getString("title") }
+    val data = remember { JSONObject(context.assets.open("legal-policies.json").bufferedReader().use { it.readText() }) }
+    val policy = data.getJSONObject("policies").getJSONObject(policyId)
+    val title = policy.getString("title")
+    val updated = policy.optString("updated", data.getString("updated"))
     val sections = remember(policyId) {
-        val data = org.json.JSONObject(context.assets.open("legal-policies.json").bufferedReader().use { it.readText() })
-        val rows = data.getJSONObject("policies").getJSONObject(policyId).getJSONArray("sections")
+        val rows = policy.getJSONArray("sections")
         (0 until rows.length()).map { rows.getJSONArray(it).getString(0) to rows.getJSONArray(it).getString(1) }
     }
     Scaffold(containerColor = Color(0xFFFAFCFA), bottomBar = { Surface(modifier = Modifier.navigationBarsPadding(), color = Color.White, shadowElevation = 7.dp) { Button(onClick = onBack, modifier = Modifier.fillMaxWidth().padding(14.dp).height(48.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = BrandDark)) { Text("I Understand", fontSize = CustomerTypeScale.Caption, fontWeight = FontWeight.ExtraBold) } } }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { item { Box(Modifier.fillMaxWidth().height(130.dp).background(Brush.linearGradient(listOf(BrandDark, Brand, Lime)), RoundedCornerShape(bottomStart = 27.dp, bottomEnd = 27.dp))) { IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart).padding(12.dp).size(39.dp).clip(CircleShape).background(Color.White.copy(alpha = .16f))) { Icon(Icons.Filled.ArrowBack, "Back", tint = Color.White) }; Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) { Text("zomeal", color = Color.White, fontSize = CustomerTypeScale.Title, fontWeight = FontWeight.Black); Text(title, color = Color.White, fontSize = CustomerTypeScale.Title, fontWeight = FontWeight.ExtraBold); Text("Updated 10 September 2026", color = Color.White.copy(alpha = .85f), fontSize = CustomerTypeScale.Caption) } } }; item { Surface(Modifier.fillMaxWidth().padding(horizontal = 18.dp), color = Mist, shape = RoundedCornerShape(14.dp)) { Text("Memobox Techno Lab Pvt Ltd · Zomeal customer policies. Your statutory consumer rights are preserved.", color = Muted, fontSize = CustomerTypeScale.Caption, lineHeight = 18.sp, modifier = Modifier.padding(12.dp)) } }; items(sections) { section -> Surface(Modifier.fillMaxWidth().padding(horizontal = 18.dp), color = Color.White, shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Border)) { Column(Modifier.padding(14.dp)) { Text(section.first, color = Ink, fontSize = CustomerTypeScale.Body, fontWeight = FontWeight.ExtraBold); Spacer(Modifier.height(6.dp)); Text(section.second, color = Muted, fontSize = 14.sp, lineHeight = 21.sp) } } }; item { Column(Modifier.padding(horizontal = 18.dp)) { TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://zomeal.in/contact.html"))) }) { Text("All policies & grievance support") }; TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:support@zomeal.in"))) }) { Text("Email support / request withdrawal or deletion") } } }; item { Text("Zomeal Grievance Team: support@zomeal.in · +91 6370648872", color = BrandDark, fontSize = CustomerTypeScale.Caption, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().padding(18.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
+        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { item { Box(Modifier.fillMaxWidth().height(130.dp).background(Brush.linearGradient(listOf(BrandDark, Brand, Lime)), RoundedCornerShape(bottomStart = 27.dp, bottomEnd = 27.dp))) { IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart).padding(12.dp).size(39.dp).clip(CircleShape).background(Color.White.copy(alpha = .16f))) { Icon(Icons.Filled.ArrowBack, "Back", tint = Color.White) }; Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) { Text("zomeal", color = Color.White, fontSize = CustomerTypeScale.Title, fontWeight = FontWeight.Black); Text(title, color = Color.White, fontSize = CustomerTypeScale.Title, fontWeight = FontWeight.ExtraBold); Text("Updated $updated", color = Color.White.copy(alpha = .85f), fontSize = CustomerTypeScale.Caption) } } }; item { Surface(Modifier.fillMaxWidth().padding(horizontal = 18.dp), color = Mist, shape = RoundedCornerShape(14.dp)) { Text("Memobox Techno Lab Pvt Ltd · Zomeal customer policies. Your statutory consumer rights are preserved.", color = Muted, fontSize = CustomerTypeScale.Caption, lineHeight = 18.sp, modifier = Modifier.padding(12.dp)) } }; items(sections) { section -> Surface(Modifier.fillMaxWidth().padding(horizontal = 18.dp), color = Color.White, shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Border)) { Column(Modifier.padding(14.dp)) { Text(section.first, color = Ink, fontSize = CustomerTypeScale.Body, fontWeight = FontWeight.ExtraBold); Spacer(Modifier.height(6.dp)); Text(section.second, color = Muted, fontSize = 14.sp, lineHeight = 21.sp) } } }; item { Column(Modifier.padding(horizontal = 18.dp)) { TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://zomeal.in/contact.html"))) }) { Text("All policies & grievance support") }; TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:support@zomeal.in"))) }) { Text("Email support / request withdrawal or deletion") } } }; item { Text("Zomeal Grievance Team: support@zomeal.in · +91 6370648872", color = BrandDark, fontSize = CustomerTypeScale.Caption, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth().padding(18.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
     }
 }
 
@@ -3932,6 +3937,30 @@ private fun WhatsNextSection() {
     }
 }
 
+@Composable
+private fun CustomerExitPrompt() {
+    val hostActivity = androidx.activity.compose.LocalActivity.current
+    var showExitPrompt by rememberSaveable { mutableStateOf(false) }
+    BackHandler { showExitPrompt = true }
+    if (showExitPrompt) {
+        AlertDialog(
+            onDismissRequest = { showExitPrompt = false },
+            title = { Text("Exit Zomeal?") },
+            text = { Text("Are you sure you want to exit? You’ll stay signed in.") },
+            containerColor = Color.White,
+            confirmButton = {
+                Button(
+                    onClick = { showExitPrompt = false; hostActivity?.finish() },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF006442))
+                ) { Text("Exit", color = Color.White) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExitPrompt = false }) { Text("Stay", color = Color(0xFF006442)) }
+            }
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Unit, onChangePincode:(String)->Unit, onLogout: () -> Unit) {
@@ -4176,6 +4205,7 @@ private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Un
     fun selectBottomNavigation(index: Int) {
         if (index == 4) showPauseScreen = true else selectedNav = index
     }
+    BackHandler(enabled = selectedNav != 0) { selectedNav = 0 }
     when (selectedNav) {
         1 -> { if(showBalancePayment) BalancePaymentScreen(onBack={showBalancePayment=false},onPaid={repository.activeSubscription{subscription,_->if(subscription!=null)CustomerSubscriptionStore.current=subscription;showBalancePayment=false}})
             else MyPlanScreen(provider, onNav = ::selectBottomNavigation, onSupport = { showSupportScreen = true }, onWeeklyMenu = { showFullWeeklyMenu = true }, onProviderDetails={showSubscribedProviderDetails=true}, onBrowseProviders = onBrowseProviders,onPayBalance={showBalancePayment=true},onPause={showPauseScreen=true},onChangePincode=onChangePincode); return }
@@ -4194,6 +4224,7 @@ private fun ActiveSubscriberHome(provider: Provider, onBrowseProviders: () -> Un
         }
     }
 
+    CustomerExitPrompt()
     Scaffold(
         containerColor = Color(0xFFFAFCFA),
         bottomBar = { ZomealBottomBar(selectedNav, ::selectBottomNavigation) }

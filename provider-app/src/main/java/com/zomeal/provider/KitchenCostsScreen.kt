@@ -102,7 +102,7 @@ private fun bookDate(c:Calendar,pattern:String)=SimpleDateFormat(pattern,Locale.
     exportText=kitchenStatementCsv(data!!)+"\r\n"+exportText.removePrefix("\uFEFF")
     export.launch("Zomeal-kitchen-${monthKey.take(7)}.csv")
    },enabled=data!=null&&!loading){Icon(Icons.Outlined.FileDownload,"Export Excel-compatible CSV",tint=KGreen)}
-  }}},bottomBar={ProviderNavigation("Kitchen Costs",onDashboard,onOrders,onEarnings,onProfile,{})}
+  }}},bottomBar={ProviderNavigation("Kitchen Costs",onDashboard,onOrders,onEarnings,{})}
  ){padding->LazyColumn(Modifier.padding(padding),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
   if(manjuDemoAvailable)item{BookCard("Manju Kitchen · practice with demo data"){
    Text("1–6 Oct · 100 lunches + 100 dinners daily · 68% cooking costs. Separate from live accounts.",fontSize=12.sp,color=KMuted)

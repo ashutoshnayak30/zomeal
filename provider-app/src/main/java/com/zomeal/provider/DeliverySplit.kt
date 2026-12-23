@@ -10,12 +10,14 @@ internal fun filterRouteStops(stops:List<RouteStop>,pin:String,query:String):Lis
     return stops.filter { if(exact) it.pin.startsWith(pin.trim()) && it.area.equals(query.trim(),true) else it.matches(pin,query) }
 }
 
-// Explicit selections override existing routes. Only unassigned meals enter the automatic split.
+// Preserve saved routes only for riders still on duty.
 internal fun splitRoutes(stops:List<RouteStop>, available:List<String>, manual:Map<String,String>):Map<String,String> {
-    val result = stops.associate { it.id to (manual[it.id] ?: it.rider) }.toMutableMap()
+    val duty = available.toSet()
+    val selected = manual.filterValues { it in duty }
+    val result = stops.associate { it.id to (selected[it.id] ?: it.rider.takeIf(duty::contains).orEmpty()) }.toMutableMap()
     val remaining = stops.filter { result[it.id].isNullOrBlank() }
         .sortedWith(compareBy({it.pin},{it.area.lowercase()},{it.street.lowercase()},{it.id}))
-    val pool = available.filterNot { it in manual.values }.ifEmpty { available }
+    val pool = available.filterNot { it in selected.values }.ifEmpty { available }
     if (pool.isEmpty()) return result
     val loads = result.values.groupingBy { it }.eachCount().toMutableMap()
     val counts = pool.associateWith { 0 }.toMutableMap()
@@ -27,4 +29,20 @@ internal fun splitRoutes(stops:List<RouteStop>, available:List<String>, manual:M
     var index = 0
     for ((rider,n) in counts) repeat(n) { result[remaining[index++].id] = rider }
     return result
+}
+
+// Limit the encoded payload without cutting a customer record in half.
+internal fun <T> routePages(rows:List<T>,limit:Int,size:(String)->Int,format:(List<T>)->String):List<String>{
+    val pages=mutableListOf<String>()
+    var start=0
+    for(end in 1..rows.size){
+        if(size(format(rows.subList(start,end)))>limit){
+            if(end-1==start) return emptyList()
+            pages+=format(rows.subList(start,end-1))
+            start=end-1
+            if(size(format(rows.subList(start,end)))>limit) return emptyList()
+        }
+    }
+    if(start<rows.size) pages+=format(rows.subList(start,rows.size))
+    return pages
 }

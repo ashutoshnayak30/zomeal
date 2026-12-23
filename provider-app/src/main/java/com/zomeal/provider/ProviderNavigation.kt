@@ -1,28 +1,43 @@
 package com.zomeal.provider
 
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.style.TextOverflow
 
 @Composable
-internal fun ProviderNavigation(selected: String, onDashboard: () -> Unit, onOrders: () -> Unit, onEarnings: () -> Unit, onProfile: () -> Unit, onCosts: () -> Unit) {
-    val labels = listOf("Dashboard", "Orders", "Earnings", "Kitchen Costs", "Profile")
-    val icons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.ReceiptLong, Icons.Outlined.AccountBalanceWallet, Icons.Outlined.Calculate, Icons.Outlined.AccountCircle)
-    val actions = listOf(onDashboard, onOrders, onEarnings, onCosts, onProfile)
-    val shortLabels = listOf("Home", "Orders", "Earnings", "Costs", "Profile")
-    NavigationBar(containerColor = Color.White, modifier = Modifier.height(64.dp), windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)) {
-        labels.forEachIndexed { index, label ->
-            NavigationBarItem(selected == label, actions[index], { Icon(icons[index], label, Modifier.size(20.dp)) },
-                label = { Text(shortLabels[index], fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFF087F43), selectedTextColor = Color(0xFF087F43), indicatorColor = Color(0xFFF0F7F2)))
+internal fun ProviderNavigation(selected: String, onDashboard: () -> Unit, onOrders: () -> Unit, onEarnings: () -> Unit, onCosts: () -> Unit) {
+    val tabs = listOf("Dashboard", "Orders", "Earnings", "Kitchen Costs")
+    val icons = listOf(if (selected == "Dashboard") Icons.Filled.Home else Icons.Outlined.Home,
+        Icons.Outlined.ReceiptLong, Icons.Outlined.AccountBalanceWallet, Icons.Outlined.Calculate)
+    val actions = listOf(onDashboard, onOrders, onEarnings, onCosts)
+    Row(
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp)
+            .background(Color(0xFF004A34), CircleShape).padding(5.dp).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        tabs.forEachIndexed { index, tab ->
+            val active = selected == tab
+            Box(
+                Modifier.weight(1f).height(48.dp).clip(CircleShape)
+                    .background(if (active) Color(0xFF107653) else Color.Transparent)
+                    .selectable(active, role = Role.Tab, onClick = actions[index]),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icons[index], if (index == 0) "Home" else tab, Modifier.size(26.dp), tint = Color.White)
+            }
         }
     }
 }

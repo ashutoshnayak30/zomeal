@@ -170,7 +170,30 @@ private fun ProviderApp() {
         enabled = repository.isAuthenticated && screen in setOf(Screen.Business, Screen.Service, Screen.Packages, Screen.Menu, Screen.Operations, Screen.Review),
         onStatus = { saveStatus = it }
     )
+    val exitActivity = androidx.activity.compose.LocalActivity.current
+    var showExitPrompt by rememberSaveable(screen) { mutableStateOf(false) }
+    if (showExitPrompt) {
+        AlertDialog(
+            onDismissRequest = { showExitPrompt = false },
+            title = { Text("Exit Zomeal Partner?") },
+            text = { Text("Are you sure you want to exit? You’ll stay signed in.") },
+            containerColor = Color.White,
+            confirmButton = {
+                Button(
+                    onClick = { showExitPrompt = false; exitActivity?.finish() },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF006442))
+                ) { Text("Exit", color = Color.White) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExitPrompt = false }) { Text("Stay", color = Color(0xFF006442)) }
+            }
+        )
+    }
     BackHandler(enabled = screen != Screen.Login) {
+        if (screen == Screen.Dashboard || screen == Screen.Submitted) {
+            showExitPrompt = true
+            return@BackHandler
+        }
         if (managingActiveProvider && loading) return@BackHandler
         screen = when(screen) {
             Screen.Otp -> Screen.Login
@@ -270,7 +293,7 @@ private fun ProviderApp() {
             onBack = { screen = Screen.Submitted },
             onEdit = { screen = Screen.Registration }
         )
-        Screen.Dashboard -> ProviderDashboardScreen(repository, onOrdersForSession = { slot -> ordersInitialSlot = slot; screen = Screen.DailyOrders }, bannerMessage = dashboardMessage, onDismissBanner = { dashboardMessage = null }, onOrders = { screen = Screen.DailyOrders }, onEarnings = { screen = Screen.Earnings }, onProfile = { screen = Screen.Profile }, onManageBusiness = { openActiveEditor(Screen.ManageBusiness) }, onNotifications = { screen = Screen.Notifications }, onCosts = { screen = Screen.KitchenCosts }) { repository.signOut(); screen = Screen.Login }
+        Screen.Dashboard -> ProviderDashboardScreen(repository, onBikiSaved = { bikiRefresh++ }, onOrdersForSession = { slot -> ordersInitialSlot = slot; screen = Screen.DailyOrders }, bannerMessage = dashboardMessage, onDismissBanner = { dashboardMessage = null }, onOrders = { screen = Screen.DailyOrders }, onEarnings = { screen = Screen.Earnings }, onProfile = { screen = Screen.Profile }, onManageBusiness = { openActiveEditor(Screen.ManageBusiness) }, onNotifications = { screen = Screen.Notifications }, onCosts = { screen = Screen.KitchenCosts }) { repository.signOut(); screen = Screen.Login }
         Screen.ManageBusiness -> ManageBusinessScreen(
             repository = repository,
             onViewApproved = { screen = Screen.UploadedData },
@@ -295,7 +318,7 @@ private fun ProviderApp() {
             DisposableEffect(Unit) { onDispose { ordersInitialSlot = "AUTO" } }
             ProviderDailyOrdersScreen(repository, initialSlot = ordersInitialSlot, onEarnings = { screen = Screen.Earnings }, onDashboard = { screen = Screen.Dashboard }, onProfile = { screen = Screen.Profile }, onCosts = { screen = Screen.KitchenCosts })
         }
-        Screen.Earnings -> ProviderEarningsScreen(repository, onDashboard = { screen = Screen.Dashboard }, onOrders = { screen = Screen.DailyOrders }, onProfile = { screen = Screen.Profile }, onCosts = { screen = Screen.KitchenCosts })
+        Screen.Earnings -> ProviderEarningsScreen(repository, onBikiSaved = { bikiRefresh++ }, onDashboard = { screen = Screen.Dashboard }, onOrders = { screen = Screen.DailyOrders }, onProfile = { screen = Screen.Profile }, onCosts = { screen = Screen.KitchenCosts })
         Screen.KitchenCosts -> KitchenCostsScreen(repository, onDashboard = { screen = Screen.Dashboard }, onOrders = { screen = Screen.DailyOrders }, onEarnings = { screen = Screen.Earnings }, onProfile = { screen = Screen.Profile })
         Screen.Profile -> ProviderProfileScreen(repository, onOrders = { screen = Screen.DailyOrders }, onBack = { screen = Screen.Dashboard }, onUploadedData = { screen = Screen.UploadedData }, onManageBusiness = { openActiveEditor(Screen.ManageBusiness) }, onEarnings = { screen = Screen.Earnings }, onPayoutDetails = { screen = Screen.PayoutDetails }, onCosts = { screen = Screen.KitchenCosts }) { repository.signOut(); screen = Screen.Login }
         Screen.UploadedData -> ProviderUploadedDataScreen(repository, onBack = { screen = if (managingActiveProvider) Screen.ManageBusiness else Screen.Profile })
@@ -312,7 +335,7 @@ private fun ProviderApp() {
         }
     }
     }
-    if (repository.isAuthenticated && screen in setOf(Screen.Dashboard, Screen.DailyOrders, Screen.Earnings, Screen.KitchenCosts, Screen.Profile)) {
+    if (repository.isAuthenticated && screen in setOf(Screen.DailyOrders, Screen.KitchenCosts, Screen.Profile)) {
         BikiAssistant(repository, onSaved = { bikiRefresh++ })
     }
     }

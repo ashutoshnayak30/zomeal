@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CookingSidesTest {
+    @Test fun missingSidesKeepOnlyExplicitBase() {
+        val result=cookingSides(listOf(CookingBatch(3,null,"Roti"),CookingBatch(2,emptyList())),5,"Roti: 4")
+        assertTrue(result.incomplete)
+        assertEquals(12L,result.items.single().pieces)
+    }
+    @Test fun selectedRiceDoesNotCountBread() {
+        val result=cookingSides(listOf(CookingBatch(1,listOf("Rice, Roti, Dal"),"Rice")),1,"Roti: 4")
+        assertEquals(listOf("Rice","Dal"),result.items.map{it.name})
+    }
     @Test fun emptySeparatorsDoNotInvalidateCounts() {
         val sides=cookingSides(listOf(CookingBatch(1,listOf("Roti, Dal, ", ""))),1,"Roti: 4")
         assertFalse(sides.incomplete)

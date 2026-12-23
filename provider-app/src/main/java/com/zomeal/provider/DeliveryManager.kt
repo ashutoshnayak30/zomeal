@@ -73,10 +73,10 @@ internal fun DeliveryManager(repo:SupabaseProviderRepository, kitchen:String, da
     }
     val missing=stops.any { it.area.isBlank() || it.area=="null" }
     val valid=available.isNotEmpty() && stops.isNotEmpty() && !missing
-    val actions=listOf("", if(available.size==1) "Review route" else "Choose areas", "Review routes", "Save routes")
+    val actions=listOf("", if(available.size==1) "Review route" else "Choose areas", "Review routes", "Save regular riders")
     val enabled=when {
         adding -> name.isNotBlank() && phone.matches(Regex("[6-9][0-9]{9}"))
-        step==3 -> valid && changes.isNotEmpty() && plan.values.all { id -> riders.any {it.id==id} }
+        step==3 -> valid && changes.isNotEmpty() && plan.values.all { it in available }
         else -> valid
     }
     PartnerWorkspace(::back,if(adding) "Add rider" else listOf("","Choose riders","Assign areas","Review routes")[step],
@@ -103,7 +103,7 @@ internal fun DeliveryManager(repo:SupabaseProviderRepository, kitchen:String, da
                     }
                     when(step){
                         1 -> {
-                            Text("Who’s delivering today?",fontWeight=FontWeight.Bold,fontSize=16.sp)
+                            Text("Choose regular riders",fontWeight=FontWeight.Bold,fontSize=16.sp)
                             riders.forEach { r ->
                                 val active=r.id in available
                                 Surface(onClick={
@@ -122,13 +122,13 @@ internal fun DeliveryManager(repo:SupabaseProviderRepository, kitchen:String, da
                                 missing -> "Set missing areas in Orders → Subscriber areas first."
                                 available.isEmpty() -> "Select at least one rider to continue."
                                 available.size==1 -> "One rider selected. Review all ${stops.size} deliveries before saving."
-                                else -> "Tap Areas to choose routes or Review for an automatic split."
+                                else -> "Saved riders continue for lunch and dinner. Paused meals stay off the list."
                             },fontSize=13.sp,color=green)
                         }
                         2 -> {
                             Text("Who covers each area?",fontWeight=FontWeight.Bold,fontSize=16.sp)
                             RouteSearch(area,"Area, landmark or pincode"){area=it}
-                            Text("Choose a rider beside each area. Auto divides new meals and keeps saved routes.",fontSize=12.sp)
+                            Text("Choose a rider beside each area. Auto keeps on-duty routes and splits the rest.",fontSize=12.sp)
                             RoutePanel {
                             val matched=groups.filter { g -> g.value.any { it.matches("",area)||it.pin.startsWith(area.trim()) } }
                             if(matched.isEmpty()) Text("No matching areas",fontSize=13.sp)
@@ -159,6 +159,7 @@ internal fun DeliveryManager(repo:SupabaseProviderRepository, kitchen:String, da
                         }
                         }
                         3 -> {
+                            RouteTag("Changes apply to future lunches and dinners too.")
                             Text("Check before saving",fontSize=16.sp,fontWeight=FontWeight.Bold)
                             RouteTag("${stops.size} meals · ${changes.count { it.rider.isNotBlank() }} reassigned")
                             Text("After saving, share each list privately from Orders.",fontSize=12.sp)
@@ -183,7 +184,7 @@ internal fun DeliveryManager(repo:SupabaseProviderRepository, kitchen:String, da
                                     }
                                 }
                             }
-                            if(r.id !in available) Text("Off duty · Reassign saved meals",color=Color(0xFFA44411),fontSize=12.sp)
+                            if(r.id !in available) Text("Not selected · Saved assignments will change",color=Color(0xFFA44411),fontSize=12.sp)
                         }
                     }
                 }

@@ -1,6 +1,14 @@
 package com.zomeal.provider
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
+import java.time.*
+import kotlinx.coroutines.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -31,184 +39,520 @@ private val EMist = Color(0xFFF0F7F2)
 
 @Composable
 fun ProviderEarningsScreen(
-    repository: SupabaseProviderRepository,
-    onDashboard: () -> Unit,
-    onOrders: () -> Unit,
-    onProfile: () -> Unit,
-    onCosts: () -> Unit
+    repository: SupabaseProviderRepository, onBikiSaved:()->Unit,
+    onDashboard:()->Unit, onOrders:()->Unit, onProfile:()->Unit, onCosts:()->Unit
 ) {
-    var data by remember { mutableStateOf<JSONObject?>(null) }
-    var loading by remember { mutableStateOf(true) }
+    var page by rememberSaveable { mutableStateOf("Earnings & payouts") }
+    var period by rememberSaveable { mutableStateOf("Today") }
+    var refresh by remember { mutableIntStateOf(0) }
+    var summary by remember { mutableStateOf<JSONObject?>(null) }
+    var bank by remember { mutableStateOf<JSONObject?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var showRequest by remember { mutableStateOf(false) }
-    var showAdvance by remember { mutableStateOf(false) }
-    var showHistory by remember { mutableStateOf(false) }
-    var refreshVersion by remember { mutableIntStateOf(0) }
-    var message by remember { mutableStateOf<String?>(null) }
-    fun load() {
-        refreshVersion++
-        loading = true; error = null
-        repository.loadEarningsSummary { result, problem -> data = result; error = problem; loading = false }
+    var request by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var receipt by remember { mutableStateOf<JSONObject?>(null) }
+    val context = LocalContext.current
+    val root = page=="Earnings & payouts"
+    fun home(){ page="Earnings & payouts"; receipt=null }
+    fun back(){
+        when {
+            root -> onDashboard()
+            page=="Order earnings" -> page="Earnings breakdown"
+            page=="Payout receipt" -> page="Payout history"
+            page=="Payment help" && receipt!=null -> page="Payout receipt"
+            else -> home()
+        }
     }
-    LaunchedEffect(Unit) { load() }
-
-    val summary = data ?: JSONObject()
-    if (showHistory) EarningsHistory(repository) { showHistory = false }
-    val available = summary.optLong("available_paise")
-    val balanceKnown = summary.has("available_paise") && !summary.isNull("available_paise")
-    if (showRequest) {
-        PayoutRequestDialog(
-            availablePaise = available,
-            loading = loading,
-            onDismiss = { showRequest = false },
-            onSubmit = { amount, method, note ->
-                loading = true; message = null
-                repository.requestPayout(amount, method, note) { result ->
-                    loading = false; showRequest = false; message = result.message
-                    if (result.success) load()
+    androidx.activity.compose.BackHandler(!root){back()}
+    var simulations by remember {mutableStateOf(emptyList<JSONObject>())}
+    DisposableEffect(refresh) {
+        var live=true
+        summary=null;bank=null;error=null
+        simulations=emptyList()
+        repository.loadDemoPayments { if(live) simulations=jsonList(it?.optJSONArray("runs")) }
+        repository.loadEarningsSummary { s,e -> if(live){summary=s;error=e} }
+        repository.loadPayoutDestination { b,_ -> if(live) bank=b }
+        onDispose { live=false }
+    }
+    val available=summary?.optLong("available_paise",-1L) ?: -1L
+    val choices=jsonList(bank?.optJSONArray("choices")).ifEmpty { listOfNotNull(bank?.takeIf{it.has("method")}) }
+    var method by remember { mutableStateOf("") }
+    val selected=choices.find { (if(it.optInt("slot")==2)"UPI2" else it.optString("method"))==method }
+    val verified=selected?.optString("status")=="VERIFIED"
+    var now by remember { mutableStateOf(OffsetDateTime.now()) }
+    LaunchedEffect(page){while(true){now=OffsetDateTime.now();delay(15000)}}
+    fun unlockAt(d:JSONObject)=runCatching{OffsetDateTime.parse(d.getString("submitted_at")).plusHours(24)}.getOrNull()
+    fun displayTime(t:OffsetDateTime)=t.atZoneSameInstant(ZoneId.of("Asia/Kolkata")).format(java.time.format.DateTimeFormatter.ofPattern("dd MMM, h:mm a 'IST'",java.util.Locale.ENGLISH))
+    val ready=verified && selected?.let{unlockAt(it)}?.let{!now.isBefore(it)}==true
+    var manual by remember{mutableStateOf(false)}
+    var note by remember{mutableStateOf("")}
+    if(request) AlertDialog(onDismissRequest={if(!busy)request=false},
+        title={Text(if(manual)"Cash pickup" else if(method=="BANK_TRANSFER")"Bank transfer" else "UPI transfer",fontSize=17.sp)},
+        text={Column{
+            Text("Request ${cashInr(available)} · "+if(manual)"Arrange collection with finance" else selected?.optString("masked_destination").orEmpty(),fontSize=13.sp)
+            if(manual){
+                Text("Collect cash in person. Enter who will collect it and where. A signed receipt is required.",fontSize=12.sp)
+                OutlinedTextField(note,{note=it.take(180)},label={Text("Collector and pickup location",fontSize=12.sp)})
+            }
+        }},
+        confirmButton={TextButton(enabled=!busy && available>=100000 && (if(manual)note.isNotBlank() else ready),onClick={
+            busy=true
+            repository.requestPayout(available,if(manual)"CASH" else method,if(manual)note else ""){ result ->
+                busy=false;request=false;refresh++
+                Toast.makeText(context,result.message ?: "Check payout history",Toast.LENGTH_LONG).show()
+            }
+        }){Text("Confirm")}},dismissButton={TextButton(enabled=!busy,onClick={request=false}){Text("Cancel")}})
+    val today=LocalDate.now(ZoneId.of("Asia/Kolkata"))
+    val start=when(period){"Week"->today.minusDays((today.dayOfWeek.value-1).toLong());"Month"->today.withDayOfMonth(1);else->today}
+    var month by remember { mutableStateOf(YearMonth.from(today)) }
+    val statement=page=="Statements"
+    val from=if(statement) month.atDay(1) else start
+    val until=if(statement) month.atEndOfMonth() else today
+    val entries=remember(from,until,refresh){ mutableStateOf<List<JSONObject>?>(null) }
+    var problem by remember(from,until,refresh){mutableStateOf<String?>(null)}
+    DisposableEffect(from,until,refresh){
+        var live=true
+        val all=mutableListOf<JSONObject>()
+        fun read(m:LocalDate,cursor:JSONObject?=null){
+            repository.transactionPage(m.toString(),cursor?.optString("created_at"),cursor?.optString("id")){res,err->
+                if(!live)return@transactionPage
+                if(res?.optJSONArray("entries")==null || err!=null){problem=err ?: "Ledger unavailable";return@transactionPage}
+                val batch=jsonList(res.optJSONArray("entries")).take(50)
+                all.addAll(batch)
+                when {
+                    res.optBoolean("has_more") && batch.isNotEmpty() && batch.last().optString("id")!=cursor?.optString("id") -> read(m,batch.last())
+                    res.optBoolean("has_more") -> problem="Incomplete ledger. Refresh to retry."
+                    m.plusMonths(1)<=until -> read(m.plusMonths(1))
+                    else -> entries.value=all.distinctBy{it.optString("id")}.filter{posted(it) in from..until}
                 }
             }
-        )
+        }
+        read(from.withDayOfMonth(1))
+        onDispose{live=false}
     }
-    if (showAdvance) AdvanceRequestDialog(loading, { showAdvance = false }) { amount, purpose ->
-        loading = true; message = null
-        repository.requestAdvance(amount, purpose) { result -> loading = false; showAdvance = false; message = result.message; if (result.success) load() }
+    val meals=remember(entries.value){entries.value.orEmpty().filter{it.optString("entry_type") in listOf("MEAL_EARNING","REVERSAL")}}
+    val net=meals.sumOf{it.optLong("provider_net_paise")}
+    val gap=summary?.optLong("shortfall_paise") ?: 0L
+    val rate=summary?.optDouble("commission_rate_percent",Double.NaN) ?: Double.NaN
+    val history=jsonList(summary?.optJSONArray("payout_requests"))
+    val open=summary?.optJSONObject("open_payout") ?: history.firstOrNull{it.optString("status") in listOf("PENDING","APPROVED","PROCESSING")}
+    val route=when(open?.optString("preferred_method")){"CASH"->"Cash pickup";"UPI"->"UPI transfer";else->"Bank transfer"}
+    val deadline=runCatching{displayTime(OffsetDateTime.parse(open!!.getString("due_at")))}.getOrNull()
+    val headline=when{
+        open==null->"Available for payout"
+        gap>0->"Adjusted balance"
+        else->"Payout · "+open.optString("status").lowercase().replaceFirstChar{it.uppercase()}
     }
-
-    Scaffold(
-        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
-        containerColor = Color(0xFFF7FAF7),
-        topBar = {
-            Surface(color = Color.White, shadowElevation = 2.dp) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onDashboard) { Icon(Icons.Outlined.ArrowBack, "Dashboard", tint = EBrand) }
-                    Column(Modifier.weight(1f)) {
-                        Text("Earnings & payouts", color = EInk, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("Delivered meals · balance and payout history", color = EMuted, fontSize = ProviderType.caption)
+    val shown=open?.let{(it.optLong("amount_paise")-gap).coerceAtLeast(0L)} ?: available
+    val detail=when{
+        open==null->"After deductions"
+        gap>0->"Finance review needed"
+        else->route+(deadline?.let{"\nTarget: $it"} ?: "")
+    }
+    Scaffold(modifier=Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
+        containerColor=Color(0xFFFFFCF6),
+        topBar={
+            Row(Modifier.fillMaxWidth().background(EBrand,RoundedCornerShape(bottomStart=18.dp,bottomEnd=18.dp)).padding(vertical=6.dp),
+                verticalAlignment=Alignment.CenterVertically){
+                IconButton({back()}){Icon(Icons.Outlined.ArrowBack,"Back",tint=Color.White)}
+                Column(Modifier.weight(1f)){
+                    Text(page,color=Color.White,fontSize=17.sp,fontWeight=FontWeight.Bold)
+                    Text(if(root)"Zomeal Partner" else "Earnings & payouts",fontSize=11.sp,color=Color.White)
+                }
+                if(page!="Bank account") IconButton({refresh++}){Icon(Icons.Outlined.Refresh,"Refresh",tint=Color.White)}
+            }
+        },bottomBar={ProviderNavigation("Earnings",onDashboard,onOrders,{home()},onCosts)}
+    ){padding->
+        Box(Modifier.padding(padding).consumeWindowInsets(padding)){
+            if(page=="Bank account"){
+                ProviderPayoutDetailsScreen(repository,embedded=true){home()}
+                DisposableEffect(Unit){onDispose{refresh++}}
+                return@Box
+            }
+            key(page){
+                LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    if(error!=null)item{EarningsNotice(error!!,true)}
+                    if(summary==null && error==null)item{LinearProgressIndicator(Modifier.fillMaxWidth(),color=EBrand)}
+                    if(root || page in listOf("Earnings breakdown","Order earnings","Statements")){
+                        if(problem!=null)item{EarningsNotice(problem!!,true)}
+                        else if(entries.value==null)item{Text("Loading ledger…",fontSize=12.sp)}
                     }
-                    IconButton(onClick = { load() }) { Icon(Icons.Outlined.Refresh, "Refresh", tint = EBrand) }
-                }
-            }
-        },
-        bottomBar = { ProviderNavigation("Earnings", onDashboard, onOrders, {}, onProfile, onCosts) }
-    ) { padding ->
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(15.dp),
-            verticalArrangement = Arrangement.spacedBy(11.dp)
-        ) {
-            if (loading && data == null) item { Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = EBrand) } }
-            error?.let { item { EarningsNotice(it, true) } }
-            message?.let { item { EarningsNotice(it, false) } }
-            item { EarningsInfographics(repository, refreshVersion, onCosts, summary.optDouble("commission_rate_percent", Double.NaN)) }
-            item { OutlinedButton(onClick = { showHistory = true }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.ReceiptLong, null); Spacer(Modifier.width(8.dp)); Text("Transaction history · view by month") } }
-            if (!loading && data != null) {
-                item {
-                    Surface(color = EBrand, shape = RoundedCornerShape(20.dp)) {
-                        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = .16f)), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AccountBalanceWallet, null, tint = Color.White) }
-                            Spacer(Modifier.width(10.dp)); Text("Available for a new payout request", color = Color.White.copy(alpha = .9f), fontSize = 12.sp)
-                            }
-                            Text(if (balanceKnown) money(available) else "Unavailable", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
-                            Text("Net delivered-meal earnings, after commission and advance recovery. New earnings unlock after ${if (summary.has("payout_hold_hours") && !summary.isNull("payout_hold_hours")) summary.optInt("payout_hold_hours").toString() + " hours" else "your configured hold period"}.", color = Color.White.copy(alpha = .82f), fontSize = ProviderType.caption, lineHeight = 16.sp)
-                            Button(
-                                onClick = { showRequest = true }, enabled = balanceKnown && available > 0 && !loading,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = RoundedCornerShape(13.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = EBrand)
-                            ) { Icon(Icons.Outlined.Payments, null); Spacer(Modifier.width(7.dp)); Text("Request payout", fontWeight = FontWeight.Bold) }
+                    when(page){
+                        "Earnings & payouts"->{
+                            item{Surface(onClick={page="Payout status"},contentColor=Color.White,color=Color(0xFF006940),shape=round){
+                                Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF007445),Color(0xFF00683F)))).padding(start=14.dp,end=6.dp,top=10.dp,bottom=12.dp)){
+                                    Row(verticalAlignment=Alignment.CenterVertically){
+                                        Column(Modifier.weight(1f)){
+                                            Text(headline,fontSize=14.sp,fontWeight=FontWeight.Bold)
+                                            Text(if(available>=0)cashInr(shown) else "—",fontSize=24.sp,fontWeight=FontWeight.Bold)
+                                            Text(detail,fontSize=12.sp,lineHeight=17.sp)
+                                        }
+                                        PartnerCardArt(true,Modifier.fillMaxWidth(.39f).aspectRatio(212f/178f))
+                                    }
+                                    HorizontalDivider(Modifier.padding(top=2.dp,bottom=8.dp,end=8.dp),color=Color.White.copy(alpha=.4f))
+                                    Row(verticalAlignment=Alignment.CenterVertically) {
+                                        Icon(Icons.Outlined.Info,null,Modifier.size(15.dp))
+                                        Text(if(open!=null)"  View status and payout history  ›" else "  ₹1,000 minimum · View payout options  ›",fontSize=12.sp)
+                                    }
+                                }
+                            }}
+                            item{PeriodTabs(listOf("Today","Week","Month"),period){period=it}}
+                            item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                MetricBox("Delivered",if(entries.value==null)"—" else meals.count{it.optString("entry_type")=="MEAL_EARNING"}.toString(),EMist,Modifier.weight(1f))
+                                MetricBox("Net earnings",if(entries.value==null)"—" else cashInr(net),sand,Modifier.weight(1f))
+                            }}
+                            item{Sheet{
+                                listOf("Payout options" to Icons.Outlined.Payments,"Customer cash" to Icons.Outlined.ReceiptLong,"Earnings breakdown" to Icons.Outlined.ReceiptLong,"Payout history" to Icons.Outlined.History,"Bank account" to Icons.Outlined.AccountBalance,"Statements" to Icons.Outlined.Description).forEach{(title,icon)->
+                                    NavLine(if(title=="Bank account")"Bank or UPI" else title,icon){page=if(title=="Payout options")"Payout status" else title}
+                                    HorizontalDivider(color=EMist)
+                                }
+                                Row(verticalAlignment=Alignment.CenterVertically){
+                                    Box(Modifier.weight(1f)){NavLine("Payment help",Icons.Outlined.HelpOutline){receipt=null;page="Payment help"}}
+                                    BikiAssistant(repository,docked=true,onSaved=onBikiSaved)
+                                }
+                            }}
+                            item{NavLine("Business insights",Icons.Outlined.BarChart){page="Business insights"}}
                         }
-                    }
-                }
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                        MiniMoneyCard("Net earnings waiting to unlock", summary.optLong("pending_48h_paise"), Icons.Outlined.Schedule, Modifier.weight(1f))
-                        MiniMoneyCard("Held in open payout requests", summary.optLong("reserved_paise"), Icons.Outlined.HourglassTop, Modifier.weight(1f))
-                    }
-                }
-                item {
-                    EarningsSection("Provider advance", "This is money Zomeal paid you before it was earned. It has 0% commission and is recovered only from future net meal earnings.") {
-                        MoneyRow("Advance still to recover", summary.optLong("advance_outstanding_paise"), true)
-                        OutlinedButton(onClick = { showAdvance = true }, enabled = !loading, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Icon(Icons.Outlined.RequestQuote, null); Spacer(Modifier.width(7.dp)); Text("Request advance money") }
-                        val advanceRequests = jsonList(summary.optJSONArray("advance_requests"))
-                        if (advanceRequests.isEmpty()) Text("No advance requests yet.", color = EMuted, fontSize = ProviderType.caption)
-                        advanceRequests.take(3).forEach { AdvanceRequestCard(it) }
-                    }
-                }
-                item {
-                    EarningsSection("Lifetime delivered-meal earnings", "These totals are not your withdrawable balance. Your negotiated commission is calculated once on each delivered meal.") {
-                        MoneyRow("Gross value of delivered meals", summary.optLong("gross_paise"))
-                        MoneyRow("Less: Zomeal commission", -summary.optLong("commission_paise"))
-                        Text("Current agreed rate: ${summary.optDouble("commission_rate_percent",Double.NaN).let { if (it.isFinite()) formatRate(it) + "%" else "unavailable — contact support" }} · historical earnings retain their original agreed rates", color = EMuted, fontSize = ProviderType.caption)
-                        HorizontalDivider(color = Color(0xFFE1EAE3))
-                        MoneyRow("Lifetime net earnings", summary.optLong("provider_net_paise"), true)
-                        val slots = summary.optJSONArray("by_slot") ?: JSONArray()
-                        for (index in 0 until slots.length()) slots.optJSONObject(index)?.let { slot ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(if (slot.optString("slot") == "LUNCH") Icons.Outlined.WbSunny else Icons.Outlined.DarkMode, null, tint = EBrand, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(7.dp)); Text(slot.optString("slot").lowercase().replaceFirstChar(Char::uppercase), color = EMuted, fontSize = ProviderType.caption, modifier = Modifier.weight(1f))
-                                Text(money(slot.optLong("net_paise")), color = EInk, fontSize = ProviderType.caption, fontWeight = FontWeight.Bold)
+                        "Business insights"->item{EarningsInfographics(repository,refresh,onCosts,rate)}
+                        "Earnings breakdown"->if(entries.value!=null){
+                            item{Text("Posted · $start – $today",fontSize=12.sp)}
+                            items(listOf("LUNCH","DINNER")){slot->
+                                val group=meals.filter{it.optString("meal_slot")==slot}
+                                MetricBox(slot+" · "+group.count{it.optString("entry_type")=="MEAL_EARNING"}+" meals",cashInr(group.sumOf{it.optLong("provider_net_paise")}),if(slot=="LUNCH")sand else EMist,Modifier.fillMaxWidth())
+                            }
+                            item{Sheet{
+                                Text("After commission",fontWeight=FontWeight.Bold)
+                                MoneyRow("Commission", -meals.sumOf{it.optLong("commission_paise")})
+                                if(rate.isFinite())Text("Current rate: ${formatRate(rate)}% · includes applicable GST",fontSize=11.sp,color=EMuted)
+                                MoneyRow("Partner transfer fee",0)
+                                HorizontalDivider()
+                                MoneyRow("Net meal earnings",meals.sumOf{it.optLong("provider_net_paise")},true)
+                                Text("Before separate adjustments and withholding",fontSize=11.sp,color=EMuted)
+                                NavLine("View orders",Icons.Outlined.ReceiptLong){page="Order earnings"}
+                            }}
+                        }
+                        "Order earnings"->orderList(meals)
+                        "Payout status"->item{
+                            if(available>=0){
+                                Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+                                    Column(Modifier.fillMaxWidth().background(EBrand,round).padding(16.dp)){
+                                        Text(headline,color=Color.White,fontSize=14.sp,fontWeight=FontWeight.Bold)
+                                        Text(cashInr(shown),color=Color.White,fontSize=28.sp,fontWeight=FontWeight.Bold)
+                                        Text(detail,color=Color.White,fontSize=12.sp)
+                                        if(open!=null && gap==0L){
+                                            Spacer(Modifier.height(12.dp))
+                                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                                                listOf("Requested","Approved","Processing","Paid").forEachIndexed { index,label->
+                                                    val reached=index<=listOf("PENDING","APPROVED","PROCESSING","PAID").indexOf(open.optString("status"))
+                                                    Column(Modifier.weight(1f)){
+                                                        Box(Modifier.fillMaxWidth().height(4.dp).background(if(reached)Color(0xFFFFCE54) else Color.White.copy(alpha=.3f),round))
+                                                        Text(label,fontSize=10.sp,color=Color.White)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    OutlinedButton({page="Payout history"},Modifier.fillMaxWidth().heightIn(min=48.dp)){
+                                        Icon(Icons.Outlined.History,null,tint=EBrand)
+                                        Text("  View payout history",color=EBrand,fontSize=13.sp)
+                                    }
+                                    Sheet{
+                                        MoneyRow("Available now",available,true)
+                                        MoneyRow("Reserved for payout",summary!!.optLong("reserved_paise"))
+                                        MoneyRow("Awaiting release",summary!!.optLong("pending_48h_paise"))
+                                        if(gap>0)MoneyRow("Shortfall",gap)
+                                        if(open==null && available<100000)Text("${cashInr(100000-available)} more to reach ₹1,000.",fontSize=12.sp)
+                                    }
+                                    Sheet{
+                                        Text("Method for next request",fontWeight=FontWeight.Bold,fontSize=15.sp)
+                                        if(open!=null)Text("Your current request is locked to $route. Choosing below won’t change it or send money.",fontSize=12.sp,color=EMuted)
+                                        fun choose(key:String){method=key;manual=key=="CASH";note=""}
+                                        @Composable fun option(key:String,title:String,subtitle:String){
+                                            val chosen=method==key
+                                            Row(Modifier.fillMaxWidth().background(if(chosen)EMist else Color(0xFFF7F8F8),round).clickable{choose(key)}.padding(10.dp),verticalAlignment=Alignment.CenterVertically){
+                                                RadioButton(chosen,null,colors=RadioButtonDefaults.colors(selectedColor=EBrand))
+                                                Spacer(Modifier.width(10.dp))
+                                                Column{
+                                                    Text(title,fontSize=13.sp,fontWeight=FontWeight.Bold)
+                                                    Text(subtitle,fontSize=12.sp,color=EMuted,lineHeight=17.sp)
+                                                }
+                                            }
+                                        }
+                                        choices.forEach { d ->
+                                            val key=if(d.optInt("slot")==2)"UPI2" else d.optString("method")
+                                            val label=when(key){"BANK_TRANSFER"->"Bank transfer";"UPI2"->"UPI 2";else->"UPI 1"}
+                                            val unlock=unlockAt(d)
+                                            val state=when{
+                                                d.optString("status")!="VERIFIED"->d.optString("status")
+                                                unlock==null->"Refresh to check availability"
+                                                now.isBefore(unlock)->"Verified · Hold ends "+displayTime(unlock)
+                                                else->"Verified · Hold complete"
+                                            }
+                                            option(key,label+" · "+d.optString("masked_destination").takeLast(10),state)
+                                        }
+                                        option("CASH","Cash pickup","Collect in person with a signed receipt")
+                                        NavLine("Manage bank and UPI",Icons.Outlined.AccountBalance){page="Bank account"}
+                                        val reason=when{
+                                            open!=null->"An existing payout is open. Contact finance if you need to change it."
+                                            available<100000->"Minimum payout: ₹1,000"
+                                            method.isBlank()->"Select a method above"
+                                            !manual && !ready->"Wait for verification and the security hold to finish."
+                                            summary?.has("minimum_paise")!=true->"Refresh to check eligibility"
+                                            else->null
+                                        }
+                                        if(reason!=null)Text(reason,fontSize=12.sp,color=EMuted)
+                                        Button({request=true},enabled=reason==null && !busy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),colors=ButtonDefaults.buttonColors(containerColor=EBrand)){
+                                            Text("Review payout",fontSize=13.sp)
+                                        }
+                                    }
+                                    Spacer(Modifier.height(80.dp))
+                                }
                             }
                         }
+                        "Payout history"->{
+                            if(simulations.isNotEmpty())item{Sheet{
+                                Text("DEMO · No money transferred",fontSize=14.sp,fontWeight=FontWeight.Bold)
+                                simulations.forEach { demo ->
+                                    NavLine("Demo · "+cashInr(demo.optLong("amount_paise"))+" · "+demo.optString("status"),Icons.Outlined.ReceiptLong){receipt=demo; page="Payout receipt"}
+                                }
+                                Text("Live payouts below",fontSize=12.sp,color=EMuted)
+                            }}
+                            payoutList(history,{receipt=it;page="Payout receipt"},{page="Statements"})
+                        }
+                        "Payout receipt"->receipt?.let{row->item{Receipt(row){page="Payment help"}}}
+                        "Statements"->item{Statement(month,entries.value,{month=it})}
+                        "Customer cash"->item{CashPanel(repository,refresh){refresh++}}
+                        "Payment help"->item{Help(receipt){page="Bank account"}}
                     }
                 }
-                val requests = jsonList(summary.optJSONArray("payout_requests"))
-                item { Text("Payout requests", color = EInk, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
-                if (requests.isEmpty()) item { EmptyEarnings("No payout requests yet. Available earnings remain safe in your Zomeal balance.") }
-                items(requests, key = { it.optString("id") }) { PayoutRequestCard(it) }
-
             }
-            item { Spacer(Modifier.height(6.dp)) }
+        }
+    }
+}
+@Composable private fun CashPanel(repo:SupabaseProviderRepository,version:Int,refresh:()->Unit){
+    var data by remember(version){mutableStateOf<JSONObject?>(null)}
+    var error by remember(version){mutableStateOf<String?>(null)}
+    var search by remember{mutableStateOf("")}
+    var customer by remember{mutableStateOf<JSONObject?>(null)}
+    var amount by remember{mutableStateOf("")}
+    var receipt by remember{mutableStateOf("")}
+    var deposit by remember{mutableStateOf("")}
+    var route by remember{mutableStateOf("Deduct from payout")}
+    var busy by remember{mutableStateOf(false)}
+    val context=LocalContext.current
+    LaunchedEffect(version){repo.cashBook{d,e->data=d;error=e}}
+    val paise=runCatching{amount.toBigDecimal().movePointRight(2).longValueExact()}.getOrDefault(0L)
+    Sheet{
+        Text("Cash collected from customers",fontWeight=FontWeight.Bold,fontSize=15.sp)
+        Text("Finance verifies each receipt before wallet credit. Leave the number blank to generate one.",fontSize=12.sp)
+        val autoId=rememberSaveable(customer?.optString("id")){"AUTO-"+java.util.UUID.randomUUID().toString().uppercase()}
+        error?.let{EarningsNotice(it,true)}
+        if(data==null)return@Sheet
+        if(customer==null){
+            OutlinedTextField(search,{search=it},label={Text("Subscriber name or last 4 digits",fontSize=12.sp)},modifier=Modifier.fillMaxWidth())
+            if(search.trim().length>=2) jsonList(data?.optJSONArray("customers")).filter{(it.optString("name")+it.optString("last4")).contains(search.trim(),true)}.take(5).forEach{c->
+                TextButton({customer=c}){Text(c.optString("name")+" · "+c.optString("last4"),fontSize=12.sp)}
+            }
+        }else TextButton({customer=null}){Text(customer!!.optString("name")+" · "+customer!!.optString("last4")+" · Change")}
+        OutlinedTextField(amount,{if(it.matches(Regex("[0-9]{0,6}([.][0-9]{0,2})?")))amount=it},label={Text("Amount received (₹)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(receipt,{receipt=it.uppercase().take(48)},label={Text("Receipt number (optional)")},modifier=Modifier.fillMaxWidth())
+        PeriodTabs(listOf("Deduct from payout","Bank deposit"),route){route=it}
+        val bank=route=="Bank deposit"
+        if(bank){
+            Text("Transfer this exact amount to Zomeal’s confirmed bank account first. One transfer per receipt.",fontSize=12.sp)
+            OutlinedTextField(deposit,{deposit=it.uppercase().take(64)},label={Text("Bank UTR")},modifier=Modifier.fillMaxWidth())
+        }else Text("Deduct the full cash amount from earnings. Any shortfall carries forward.",fontSize=12.sp)
+        Button(enabled=!busy && customer!=null && paise in 1L..10000000L && receipt.matches(Regex("[A-Z0-9-]{0,48}")) && (!bank||deposit.matches(Regex("[A-Z0-9-]{6,64}"))),
+            onClick={
+                busy=true
+                repo.reportCash(customer!!.getString("id"),paise,receipt.ifBlank{autoId},if(bank)deposit else ""){_,e->
+                    busy=false;error=e
+                    if(e==null){search="";customer=null;amount="";receipt="";deposit="";refresh();Toast.makeText(context,"Sent for finance verification",Toast.LENGTH_SHORT).show()}
+                }
+            },modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=EBrand)){Text("Submit for verification")}
+        Text("Recent receipts",fontWeight=FontWeight.Bold)
+        jsonList(data?.optJSONArray("receipts")).forEach{c->
+            MoneyRow(c.optString("customer")+" · "+c.optString("receipt"),c.optLong("amount_paise"))
+            Text(c.optString("status")+" "+(if(c.isNull("note"))"" else c.optString("note")),fontSize=11.sp)
+        }
+    }
+}
+private val round=RoundedCornerShape(15.dp)
+private val sand=Color(0xFFFFF0CC)
+private fun cashInr(p:Long)=NumberFormat.getCurrencyInstance(Locale("en","IN")).format(java.math.BigDecimal.valueOf(p,2))
+private fun posted(r:JSONObject)=OffsetDateTime.parse(r.getString("created_at")).atZoneSameInstant(ZoneId.of("Asia/Kolkata")).toLocalDate()
+@Composable private fun Sheet(body:@Composable ColumnScope.()->Unit){
+    Column(Modifier.fillMaxWidth().background(Color.White,round).padding(13.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=body)
+}
+@Composable private fun Primary(label:String,click:()->Unit){
+    Button(click,Modifier.fillMaxWidth().heightIn(min=48.dp),shape=round,colors=ButtonDefaults.buttonColors(containerColor=EBrand)){ Text(label,fontSize=13.sp) }
+}
+@Composable private fun MetricBox(label:String,value:String,bg:Color,m:Modifier){
+    Column(m.background(bg,round).padding(12.dp)){
+        Text(label,fontSize=12.sp,color=EInk)
+        Text(value,fontSize=19.sp,fontWeight=FontWeight.Bold,color=EInk)
+    }
+}
+@Composable private fun NavLine(label:String,icon:ImageVector,click:()->Unit){
+    Row(Modifier.fillMaxWidth().clickable(onClick=click).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
+        Icon(icon,null,Modifier.size(19.dp),tint=EBrand)
+        Text(label,Modifier.weight(1f).padding(horizontal=9.dp),fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+        Icon(Icons.Outlined.ChevronRight,null)
+    }
+}
+@Composable private fun PeriodTabs(values:List<String>,selected:String,pick:(String)->Unit){
+    Row(Modifier.fillMaxWidth().background(EMist,round)){
+        values.forEach{v->Surface(onClick={pick(v)},modifier=Modifier.weight(1f),shape=round,color=if(v==selected) Color(0xFFFFC341) else Color.Transparent){
+            Box(Modifier.heightIn(min=46.dp),contentAlignment=Alignment.Center){Text(v,fontSize=12.sp,fontWeight=FontWeight.SemiBold)}
+        }}
+    }
+}
+private fun LazyListScope.orderList(meals:List<JSONObject>){
+    item{OrderRows(meals)}
+}
+@Composable private fun OrderRows(meals:List<JSONObject>){
+    var filter by remember{mutableStateOf("Lunch")}
+    var query by remember{mutableStateOf("")}
+    var limit by remember(query,filter){mutableIntStateOf(25)}
+    val matches=meals.filter{it.optString("meal_slot").equals(filter,true) && it.optString("id").contains(query.trim(),true)}
+    Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
+        PeriodTabs(listOf("Lunch","Dinner"),filter){filter=it}
+        OutlinedTextField(query,{query=it},label={Text("Search ledger ID",fontSize=12.sp)},modifier=Modifier.fillMaxWidth(),singleLine=true)
+        if(matches.isEmpty())EmptyEarnings("No matching meal earnings")
+        matches.take(limit).forEach{r->key(r.optString("id")){
+            var expanded by remember{mutableStateOf(false)}
+            Sheet{
+                NavLine("#"+r.optString("id").take(8)+"   "+cashInr(r.optLong("provider_net_paise")),Icons.Outlined.Restaurant){expanded=!expanded}
+                if(expanded){
+                    Text(r.optString("service_date")+" · "+r.optString("entry_type").replace('_',' '),fontSize=12.sp)
+                    MoneyRow("Commission",-r.optLong("commission_paise"))
+                    MoneyRow("Net",r.optLong("provider_net_paise"),true)
+                }
+            }
+        }}
+        if(limit<matches.size)TextButton({limit+=25}){Text("Show more")}
+    }
+}
+private fun LazyListScope.payoutList(rows:List<JSONObject>,pick:(JSONObject)->Unit,download:()->Unit){
+    item{
+        var filter by remember{mutableStateOf("All")}
+        val months=rows.map{it.optString("requested_at").take(7)}.distinct()
+        var month by remember(months){mutableStateOf("All months")}
+        var menu by remember{mutableStateOf(false)}
+        Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Box{
+                NavLine(month,Icons.Outlined.CalendarMonth){menu=true}
+                DropdownMenu(menu,{menu=false}){(listOf("All months")+months).forEach{v->DropdownMenuItem(text={Text(v)},onClick={month=v;menu=false})}}
+            }
+            PeriodTabs(listOf("All","Paid","Processing","Failed"),filter){filter=it}
+            Text("Latest 25 requests · by request month",fontSize=11.sp,color=EMuted)
+            val visible=rows.filter{r->(month=="All months" || r.optString("requested_at").startsWith(month)) && when(filter){
+                "Paid"->r.optString("status")=="PAID"
+                "Processing"->r.optString("status") in listOf("PENDING","APPROVED","PROCESSING")
+                "Failed"->r.optString("status") in listOf("FAILED","REJECTED")
+                else->true
+            }}
+            if(visible.isEmpty())EmptyEarnings("No matching payouts")
+            visible.forEach{r->Box(Modifier.clickable{pick(r)}){PayoutRequestCard(r)}}
+            Primary("Download statement",download)
+        }
+    }
+}
+@Composable private fun Receipt(row:JSONObject,help:()->Unit){
+    val paid=row.optString("status")=="PAID"
+    val demo=row.optBoolean("demo")
+    val lines=listOf("Payout ID" to row.optString("id"),"Requested" to row.optString("requested_at"),"Method" to row.optString("preferred_method"),"Paid at" to row.optString("paid_at"),"Reference" to row.optString("payment_reference")).filter{it.second.isNotBlank()&&it.second!="null"}
+    Sheet{
+        val amount=cashInr(row.optLong("amount_paise"))
+        if(demo) Text("DEMO ONLY · No money transferred",fontWeight=FontWeight.Bold,color=EBrand)
+        MetricBox(if(demo)"DEMO · "+row.optString("status") else row.optString("status"),amount,if(paid)EMist else sand,Modifier.fillMaxWidth())
+        lines.forEach{(label,v)->Text(label,fontSize=11.sp,color=EMuted);androidx.compose.foundation.text.selection.SelectionContainer{Text(v,fontSize=13.sp)}}
+        if(paid)Export(if(demo)"DEMO-Receipt" else "Receipt","PDF",listOf(if(demo)"DEMO ONLY - No funds sent - $amount" else "Paid $amount")+lines.map{it.first+": "+it.second})
+        NavLine("Report an issue",Icons.Outlined.HelpOutline,help)
+    }
+}
+@Composable private fun Statement(month:YearMonth,entries:List<JSONObject>?,pick:(YearMonth)->Unit){
+    var report by remember{mutableStateOf("Earnings & deductions")}
+    var format by remember{mutableStateOf("PDF")}
+    Sheet{
+        Row(verticalAlignment=Alignment.CenterVertically){
+            IconButton({pick(month.minusMonths(1))}){Icon(Icons.Outlined.ChevronLeft,"Earlier month")}
+            Text(month.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy")),Modifier.weight(1f),fontSize=14.sp,fontWeight=FontWeight.Bold)
+            IconButton({pick(month.plusMonths(1))},enabled=month<YearMonth.now(ZoneId.of("Asia/Kolkata"))){Icon(Icons.Outlined.ChevronRight,"Next month")}
+        }
+        Text("Choose report",fontWeight=FontWeight.Bold,fontSize=14.sp)
+        listOf("Earnings & deductions","Payouts","Commission invoices","Tax documents").forEach{v->
+            Row(Modifier.fillMaxWidth().clickable{report=v},verticalAlignment=Alignment.CenterVertically){
+                Text(v,Modifier.weight(1f),fontSize=13.sp)
+                RadioButton(report==v,{report=v},colors=RadioButtonDefaults.colors(selectedColor=EBrand))
+            }
+        }
+        if(report=="Commission invoices" || report=="Tax documents") EmptyEarnings("Contact support@zomeal.in for issued documents.")
+        else if(entries!=null){
+            PeriodTabs(listOf("PDF","CSV"),format){format=it}
+            val rows=entries.filter{(it.optString("entry_type")=="PAYOUT")==(report=="Payouts")}
+            if(rows.isEmpty())EmptyEarnings("No posted transactions in this month.")
+            else Export("$report-$month",format,listOf("Posted,Type,Slot,Commission INR,Ledger net INR,Ledger ID")+rows.map{r->
+                listOf(posted(r),r.optString("entry_type"),r.optString("meal_slot").replace("null",""),java.math.BigDecimal.valueOf(r.optLong("commission_paise"),2),java.math.BigDecimal.valueOf(r.optLong("provider_net_paise"),2),r.optString("id")).joinToString(",")
+            })
+        }
+    }
+}
+@Composable private fun Export(name:String,format:String,lines:List<String>){
+    val context=LocalContext.current
+    val scope=rememberCoroutineScope()
+    val save=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument(if(format=="PDF")"application/pdf" else "text/csv")){uri->
+        if(uri!=null)scope.launch{
+            val success=withContext(Dispatchers.IO){runCatching{
+                requireNotNull(context.contentResolver.openOutputStream(uri)).use{out->
+                    if(format=="CSV")out.write(lines.joinToString("\r\n").toByteArray())
+                    else {
+                        val pdf=android.graphics.pdf.PdfDocument()
+                        try {
+                        val paint=android.graphics.Paint().apply{textSize=10f}
+                        lines.chunked(38).forEachIndexed{i,chunk->
+                            val page=pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(842,595,i+1).create())
+                            page.canvas.drawText("Zomeal Partner · $name",24f,26f,paint)
+                            chunk.forEachIndexed{n,line->page.canvas.drawText(line.replace(",","    "),24f,50f+n*14,paint)}
+                            pdf.finishPage(page)
+                        }
+                        pdf.writeTo(out)
+                        } finally { pdf.close() }
+                    }
+                }
+            }.isSuccess}
+            Toast.makeText(context,if(success)"Saved" else "Unable to save",Toast.LENGTH_SHORT).show()
+        }
+    }
+    Primary("Download $format"){save.launch("Zomeal-$name."+format.lowercase())}
+}
+@Composable private fun Help(row:JSONObject?,bank:()->Unit){
+    val ctx=LocalContext.current
+    var msg by remember{mutableStateOf("")}
+    var proof by remember{mutableStateOf<android.net.Uri?>(null)}
+    val attach=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()){proof=it}
+    Sheet{
+        row?.let{PayoutRequestCard(it)}
+        NavLine("Check bank details",Icons.Outlined.AccountBalance,bank)
+        Text("Contact support",fontSize=16.sp,fontWeight=FontWeight.Bold)
+        OutlinedTextField(msg,{msg=it.take(500)},label={Text("Describe the issue",fontSize=12.sp)},minLines=4,modifier=Modifier.fillMaxWidth())
+        TextButton({attach.launch("image/*")}){Text(if(proof==null)"Attach proof" else "Replace attached image")}
+        if(proof!=null)TextButton({proof=null}){Text("Remove attachment")}
+        Text("Review and send in your email app. Do not share PINs or OTPs.",fontSize=11.sp)
+        Primary("Email support"){
+            val intent=android.content.Intent(android.content.Intent.ACTION_SEND).apply{
+                type=if(proof!=null)"image/*" else "text/plain"
+                putExtra(android.content.Intent.EXTRA_EMAIL,arrayOf("support@zomeal.in"))
+                putExtra(android.content.Intent.EXTRA_SUBJECT,"Payout help "+row?.optString("id").orEmpty())
+                putExtra(android.content.Intent.EXTRA_TEXT,msg)
+                proof?.let{putExtra(android.content.Intent.EXTRA_STREAM,it);addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)}
+            }
+            runCatching{ctx.startActivity(android.content.Intent.createChooser(intent,"Email Zomeal support"))}
+                .onFailure{Toast.makeText(ctx,"Email support@zomeal.in",Toast.LENGTH_LONG).show()}
         }
     }
 }
 
-@Composable private fun AdvanceRequestDialog(loading: Boolean,onDismiss:()->Unit,onSubmit:(Long,String)->Unit) {
-    var amount by remember { mutableStateOf("") }; var purpose by remember { mutableStateOf("") }
-    val paise=((amount.toDoubleOrNull()?:0.0)*100).toLong()
-    AlertDialog(onDismissRequest={if(!loading)onDismiss()},icon={Icon(Icons.Outlined.RequestQuote,null,tint=EBrand)},title={Text("Request advance funds")},text={Column(verticalArrangement=Arrangement.spacedBy(10.dp)){OutlinedTextField(amount,{amount=it.filter{c->c.isDigit()||c=='.'}.take(10)},label={Text("Amount in ₹")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal));OutlinedTextField(purpose,{purpose=it.take(240)},label={Text("Purpose and repayment context")},minLines=3);Text("Zomeal will review this request. If disbursed, it will be shown in your ledger and recovered automatically from future delivered-meal earnings.",color=EMuted,fontSize = ProviderType.caption,lineHeight=14.sp)}},confirmButton={Button({onSubmit(paise,purpose.trim())},enabled=!loading&&paise>0&&purpose.isNotBlank()){Text("Submit for review")}},dismissButton={TextButton(onDismiss,enabled=!loading){Text("Cancel")}})
-}
-
-@Composable private fun AdvanceRequestCard(item:JSONObject){val amount=item.optLong("approved_amount_paise",item.optLong("amount_paise"));val requested=item.optLong("requested_amount_paise",item.optLong("amount_paise"));val recovered=item.optLong("recovered_paise");Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(EMist).padding(11.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){Row{Text(money(amount),color=EInk,fontSize=12.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));StatusPill(item.optString("status"))};Text(if(item.optString("status") in listOf("APPROVED","DISBURSED","RECOVERED")) "Approved advance · 0% commission" else "Requested advance · subject to approval",color=EBrand,fontSize = ProviderType.caption,fontWeight=FontWeight.Bold);if(requested!=amount)Text("Originally requested ${money(requested)}",color=EMuted,fontSize = ProviderType.caption);Text(item.optString("purpose"),color=EMuted,fontSize = ProviderType.caption,maxLines=2);if(item.optString("status") in listOf("DISBURSED","RECOVERED"))Text("Recovered ${money(recovered)} · Remaining ${money((amount-recovered).coerceAtLeast(0))}",color=EBrand,fontSize = ProviderType.caption,fontWeight=FontWeight.SemiBold)}}
-
-@Composable
-private fun PayoutRequestDialog(availablePaise: Long, loading: Boolean, onDismiss: () -> Unit, onSubmit: (Long, String, String) -> Unit) {
-    var amount by remember { mutableStateOf("") }
-    var method by remember { mutableStateOf("UPI") }
-    var note by remember { mutableStateOf("") }
-    val amountPaise = ((amount.toDoubleOrNull() ?: 0.0) * 100).toLong()
-    AlertDialog(
-        onDismissRequest = { if (!loading) onDismiss() },
-        icon = { Icon(Icons.Outlined.Payments, null, tint = EBrand) },
-        title = { Text("Request payout") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Available: ${money(availablePaise)}", color = EBrand, fontWeight = FontWeight.Bold)
-                OutlinedTextField(amount, { amount = it.filter { char -> char.isDigit() || char == '.' }.take(10) }, label = { Text("Amount in ₹") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                Text("Preferred method", color = EInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                listOf("UPI" to "UPI", "BANK_TRANSFER" to "Bank", "CHEQUE" to "Cheque", "CASH" to "Cash").chunked(2).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) { row.forEach { option -> FilterChip(method == option.first, { method = option.first }, { Text(option.second) }, modifier = Modifier.weight(1f)) } }
-                }
-                OutlinedTextField(note, { note = it.take(180) }, label = { Text("Note or preferred contact time (optional)") }, minLines = 2)
-                Text("Electronic payouts use the verified UPI or bank destination saved in your Profile. Cash and cheque requests are reviewed manually.", color = EMuted, fontSize = ProviderType.caption, lineHeight = 14.sp)
-            }
-        },
-        confirmButton = { Button(onClick = { onSubmit(amountPaise, method, note) }, enabled = !loading && amountPaise in 1..availablePaise) { Text("Submit request") } },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !loading) { Text("Cancel") } }
-    )
-}
-
-@Composable private fun MiniMoneyCard(label: String, value: Long, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(15.dp)).background(Color.White).padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon(icon, null, tint = EBrand, modifier = Modifier.size(21.dp)); Text(money(value), color = EInk, fontSize = 16.sp, fontWeight = FontWeight.Bold); Text(label, color = EMuted, fontSize = ProviderType.caption)
-    }
-}
-
-@Composable private fun EarningsSection(title: String, subtitle: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(Color.White).padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, color = EInk, fontSize = 15.sp, fontWeight = FontWeight.Bold); Text(subtitle, color = EMuted, fontSize = ProviderType.caption); content()
-    }
-}
 
 @Composable private fun MoneyRow(label: String, value: Long, strong: Boolean = false) { Row { Text(label, color = if (strong) EInk else EMuted, fontSize = if (strong) 13.sp else 11.sp, fontWeight = if (strong) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f)); Text((if (value < 0) "− " else "") + money(kotlin.math.abs(value)), color = if (strong) EBrand else EInk, fontSize = if (strong) 15.sp else 11.sp, fontWeight = FontWeight.Bold) } }
 

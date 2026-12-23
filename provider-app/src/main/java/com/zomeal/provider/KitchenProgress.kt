@@ -11,6 +11,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
 
+private fun dispatchIds(data:JSONObject):List<String> {
+    val rows=data.optJSONArray("manifest") ?: return emptyList()
+    return (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+        .filter { it.optString("status")=="OUT_FOR_DELIVERY" }
+        .map { it.optString("meal_id") }.filter { it.isNotBlank() && it!="null" }.distinct().sorted()
+}
+
 @Composable
 internal fun KitchenProgress(data: JSONObject, session: String, repository: SupabaseProviderRepository, onOrders: () -> Unit, onRefresh: () -> Unit) {
     val metrics = data.optJSONObject("metrics") ?: return
@@ -42,7 +49,9 @@ internal fun KitchenProgress(data: JSONObject, session: String, repository: Supa
         "OUT_FOR_DELIVERY" -> "Finish packing & dispatch"
         else -> "Finish all deliveries"
     }
+    LaunchedEffect(next){ if(!busy && pending!=next) pending=null }
     pending?.let { code ->
+        val expected=remember(code){dispatchIds(data)}
         AlertDialog(onDismissRequest = { if (!busy) pending = null }, title = { Text(action + "?") },
             text = { Text("Update eligible $session meals for $date. Paused, cancelled and delivered meals stay unchanged." + if (code == "OUT_FOR_DELIVERY") " Confirm the meals have been handed to their assigned riders." else if(code=="DELIVERED") " Only confirm if all $transit remaining deliveries have reached customers." else "") },
             confirmButton = { TextButton(enabled = !busy, onClick = {
@@ -60,31 +69,29 @@ internal fun KitchenProgress(data: JSONObject, session: String, repository: Supa
                     if(requests.accepts(request)){
                         if(current?.optBoolean("is_final")==true && current.optString("date")==date &&
                             !current.optBoolean("preview_mode") && m!=null && m.optInt("active")==active &&
-                            m.optInt("out_for_delivery")==transit && m.optInt("delivered")+transit==active)
-                            repository.updateDailyMealStatus(session.uppercase(),code,date,done)
+                            m.optInt("out_for_delivery")==transit && m.optInt("delivered")+transit==active && transit>0 && expected.size==transit && dispatchIds(current)==expected)
+                            repository.finishDeliveries(session.uppercase(),date,expected,done)
                         else done(AuthResult(false,"Meal counts changed. Refresh before finishing."))
                     }
                 }
             }) { Text(if (busy) "Saving…" else "Confirm") } },
             dismissButton = { TextButton(enabled = !busy, onClick = { pending = null }) { Text("Cancel") } })
     }
-    Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Color.White, shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Kitchen progress", fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Text(when(next){
-                "PREPARING" -> "$scheduled ready to cook"
-                "PACKING" -> "Cooking · $preparing meals. Packing starts when you finish."
-                "OUT_FOR_DELIVERY" -> "Packing · $packing meals. Dispatch at rider handoff."
-                "DELIVERED" -> "Out for delivery · $transit remaining"
-                else -> "All $active delivered"
-            },color=Color(0xFF076640),fontSize=13.sp)
-            if(!final) Text("Available after the meal cutoff",fontSize=12.sp)
-            else if(blocked) OutlinedButton(onOrders){Text("Assign riders to dispatch →")}
-            else if(next.isNotEmpty()) Button({pending=next},enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),
-                shape=RoundedCornerShape(13.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF087F43))){
-                Text(action,fontSize=13.sp)
-            }
-            error?.let { Text(it, color = Color(0xFFB3261E), fontSize = 12.sp) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val status = when {
+            !final -> "Available after cutoff"
+            blocked -> "Assign riders to dispatch"
+            next.isEmpty() -> "All $active delivered"
+            else -> action
         }
+        Button({
+            if (blocked) onOrders() else pending = next
+        }, enabled = final && next.isNotEmpty() && !busy,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            shape = RoundedCornerShape(13.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087F43))) {
+            Text(status, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        error?.let { Text(it, color = Color(0xFFB3261E), fontSize = 12.sp) }
     }
 }

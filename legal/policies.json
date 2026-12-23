@@ -43,7 +43,7 @@
       "sections": [
         [
           "Scope and contact",
-          "Memobox Techno Lab Pvt Ltd operates Zomeal’s website, customer app and provider app. For privacy questions contact the Zomeal Grievance Team at support@zomeal.in, +91 6370648872, or Rairangpur, Mayurbhanj, Odisha – 757043, India."
+          "Memobox Techno Lab Pvt Ltd operates Zomeal’s website, customer app and Zomeal-provider app, including the BIKI kitchen assistant. For privacy questions contact the Zomeal Grievance Team at support@zomeal.in, +91 6370648872, or Rairangpur, Mayurbhanj, Odisha – 757043, India."
         ],
         [
           "Data we handle",
@@ -58,8 +58,12 @@
           "Authorised Zomeal staff and service partners receive data needed for their roles. Your selected provider and allocated delivery personnel receive the contact, address and order details needed to fulfil delivery. Our infrastructure and authentication services include Supabase and SMS delivery services; Firebase Cloud Messaging handles push delivery and Razorpay processes payments. We may disclose records when lawfully required. We do not sell personal information."
         ],
         [
+          "BIKI kitchen assistant and voice processing",
+          "BIKI helps providers prepare kitchen records such as purchases, opening and closing stock, recipes, serving quantities and ingredient-cost estimates. Depending on the features available to your account, we process the kitchen information you enter or choose to record, including ingredient names, quantities, units, prices, serving rules, selected language and the resulting draft entries.\nOptional microphone use: Voice entry is optional. The app requests microphone permission and presents a voice-processing choice before you use cloud voice entry. Recording starts when you choose to record; BIKI does not continuously listen in the background. You can use manual entry instead, withdraw voice consent in BIKI's voice privacy settings, or revoke microphone permission in Android settings. Your voice consent and language preference are remembered for your account on that phone.\nWhere audio and transcripts go: When you use cloud voice entry, the recorded audio is sent to our Google Cloud Run voice service and Google Cloud Speech-to-Text for transcription. The transcript is sent to Google Vertex AI to extract structured kitchen entries and, where needed, translate the transcript and ingredient labels into your selected supported language, including Odia. The current voice-processing flow sends audio for speech recognition in Singapore and processes transcripts for extraction and translation in India. These transfers occur even if you later discard the draft.\nSupabase verifies account access and records voice-usage quota information, including request identifiers and recording duration, to manage access and usage limits. The voice-processing response is a draft: review names, quantities, units and costs before saving. Voice processing does not itself book an expense, change a wallet balance or save a stock count.\nStorage and your choices: The Zomeal voice backend processes raw audio and transcripts for the request and does not write them to its application database or application logs. The app displays the transcript and draft for review. This is not a promise of zero retention throughout the cloud infrastructure: hosting and processing services handle operational and security records under their applicable service terms and configurations.\nKitchen entries you confirm and save are separate from the raw recording. Saved expenses, stock records, recipes and serving rules may remain in your kitchen account, cloud database or local app storage according to the feature you use. Discarding a voice draft does not delete previously saved records. Withdrawing voice consent stops future use of that optional processing; it does not automatically delete existing kitchen records.\nOnly record information needed for your kitchen task. Do not include customer contact details, passwords, OTPs, payment credentials or unrelated conversations. For access, correction or deletion of saved BIKI information, contact support@zomeal.in and identify your registered account and the records concerned. See our account-deletion instructions for deleting an account and associated data, subject to the retention limits below."
+        ],
+        [
           "Payment and permissions",
-          "Do not send us OTPs, UPI PINs, card PINs or passwords. Payment credentials are entered through the payment provider. Notification permission is optional and can be changed in device settings; disabling it may mean you miss service alerts. Photos or other device permissions are used for features you choose. Entering an address does not require continuous location tracking."
+          "Enter sign-in OTPs only in the app's authentication flow; do not send OTPs, UPI PINs, card PINs or passwords to support or speak them into BIKI. Customer payment credentials are entered through the payment provider. Providers may submit bank account or UPI payout details for settlement. Notification permission is optional and can be changed in device settings; disabling it may mean you miss service alerts and does not necessarily stop notification identifiers from being generated. Photos or other device permissions are used for features you choose. Entering an address does not require continuous location tracking."
         ],
         [
           "Storage, cookies and security",
@@ -73,7 +77,8 @@
           "Children, deletion and changes",
           "The service is intended for adult account holders. Contact us if a child’s information was supplied without appropriate authority. See Account Deletion for the request process. We will publish policy updates and communicate material changes where appropriate. This notice does not restrict rights available under applicable data-protection law."
         ]
-      ]
+      ],
+      "updated": "18 November 2026"
     },
     "refund": {
       "title": "Refund & Cancellation Policy",
@@ -130,8 +135,28 @@
       ]
     },
     "provider-terms": {
-      "title": "Provider Terms & Food Safety",
+      "title": "Partner terms & payouts",
       "sections": [
+        [
+          "14% standard commission",
+          "The standard 14% includes applicable GST on the commission. We deduct it once per delivered meal, rounded to the nearest paise. Your approved negotiated rate takes priority. Paused and cancelled meals do not earn payouts."
+        ],
+        [
+          "₹1,000 minimum net payout",
+          "Smaller balances roll forward. We aim to initiate payment within 24 hours of an eligible request entering the queue, not guarantee bank credit within 24 hours. Finance sends IMPS manually. Zomeal deducts no transfer fee."
+        ],
+        [
+          "Cash collected from customers",
+          "Report each receipt once. Pending cash blocks new payouts. Finance verification credits the customer’s wallet once; meal deductions continue normally. Cash you keep reduces your payout. A verified deposit to Zomeal clears that receipt instead. Any shortfall carries forward. Never collect twice."
+        ],
+        [
+          "Payment options and holds",
+          "Verified bank payouts queue automatically. Without bank details, request a verified UPI payout (including PhonePe or Google Pay), or ask finance to approve cash or another method. Bank and UPI details require verification and a 24-hour wait after submission or change. Never share a PIN or OTP."
+        ],
+        [
+          "Reconciliation and disputes",
+          "Open requests reserve funds. Existing advances are recovered from net earnings without a second commission. Check Earnings and report discrepancies with the receipt or payout reference. If a transfer is uncertain, contact support before requesting another payment."
+        ],
         [
           "Provider responsibilities",
           "Providers independently prepare, package and deliver the meals they accept through Zomeal. Maintain accurate business, menu, dietary, ingredient, price, capacity, delivery and contact information. Only serve approved areas and submit customer-facing changes for approval where required."
@@ -147,10 +172,6 @@
         [
           "Delivery and customer issues",
           "Arrange responsible delivery personnel and fulfil confirmed meals. Keep allocation and contact details accurate. Report disruptions promptly and cooperate with complaints and refund investigations. Customers must not bear charges for missed deliveries, wrong food or substantiated service failures. Never mark an undelivered meal as delivered."
-        ],
-        [
-          "Commercial terms",
-          "Your approved commercial agreement and displayed settlement records govern pricing, commission, advances and payouts. This policy does not invent a new commission rate. Review discrepancies with support and do not collect a duplicate payment for a meal already paid through Zomeal."
         ],
         [
           "Customer data",

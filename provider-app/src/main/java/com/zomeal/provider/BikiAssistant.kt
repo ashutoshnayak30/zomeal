@@ -34,7 +34,7 @@ import java.util.TimeZone
 import kotlin.math.roundToInt
 
 /** App-only draggable assistant. No overlay permission or background wake-word listener. */
-@Composable internal fun BikiAssistant(repository: SupabaseProviderRepository, onSaved: () -> Unit) {
+@Composable internal fun BikiAssistant(repository: SupabaseProviderRepository, docked: Boolean = false, onSaved: () -> Unit) {
     var x by rememberSaveable { mutableFloatStateOf(1f) }
     var y by rememberSaveable { mutableFloatStateOf(1f) }
     var menu by remember { mutableStateOf(false) }
@@ -54,12 +54,12 @@ import kotlin.math.roundToInt
     DisposableEffect(Unit) { alive.set(true); onDispose { alive.set(false) } }
     fun day(pattern: String) = SimpleDateFormat(pattern, Locale.ENGLISH).apply { timeZone = TimeZone.getTimeZone("Asia/Kolkata") }.format(Date())
     val density = LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 12.dp, end = 12.dp, top = 72.dp, bottom = 100.dp)) {
+    BoxWithConstraints(if (docked) Modifier.size(56.dp) else Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 12.dp, end = 12.dp, top = 72.dp, bottom = 100.dp)) {
         val maxX = with(density) { (maxWidth - 68.dp).coerceAtLeast(0.dp).toPx() }
         val maxY = with(density) { (maxHeight - 68.dp).coerceAtLeast(0.dp).toPx() }
         Column(
             Modifier.offset { IntOffset((x * maxX).roundToInt(), (y * maxY).roundToInt()) }
-                .size(68.dp).shadow(6.dp, CircleShape).clip(CircleShape)
+                .size(if(docked) 56.dp else 68.dp).shadow(6.dp, CircleShape).clip(CircleShape)
                 .background(Brush.verticalGradient(listOf(Color(0xFF0C9650), Color(0xFF076536))))
                 .pointerInput(maxX, maxY) {
                     detectDragGestures(onDragEnd = { x = if (x < .5f) 0f else 1f }) { change, amount ->
@@ -69,7 +69,7 @@ import kotlin.math.roundToInt
                     }
                 }
                 .clickable { menu = true; message = null }
-                .semantics { contentDescription = "Open BIKI kitchen voice assistant. Drag to move." },
+                .semantics { contentDescription = if(docked) "Open BIKI" else "Open BIKI kitchen voice assistant. Drag to move." },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
         ) {
             Icon(Icons.Outlined.SmartToy, null, tint = Color(0xFFE5F79B), modifier = Modifier.size(29.dp))

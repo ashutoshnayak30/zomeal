@@ -117,7 +117,7 @@ fun ProviderDailyOrdersScreen(repository: SupabaseProviderRepository, onDashboar
     var manifest by remember(dashboard) { mutableStateOf(jsonObjects(dashboard?.optJSONArray("manifest"))) }
     val visible = manifest.filter { customer ->
         val address = addressText(customer.optJSONObject("address"))
-        val matchesSearch = search.isBlank() || listOf(customer.optString("customer_name"), customer.optString("main_course"), address).any { it.contains(search, true) }
+        val matchesSearch = search.isBlank() || listOf(customer.optString("customer_name"), customer.optString("main_course"), customer.optString("partner_area"), address).any { it.contains(search, true) }
         val matchesStatus = statusFilter == "ALL" || customer.optString("status") == statusFilter
         matchesSearch && matchesStatus
     }
@@ -135,7 +135,7 @@ fun ProviderDailyOrdersScreen(repository: SupabaseProviderRepository, onDashboar
     if (manage) DeliveryManager(repository, dashboard?.optString("provider_id").orEmpty(), selectedDate, slot,
         if (isFinal) manifest else emptyList(), { manage = false }, {
             manage = false
-            routeMessage = "Routes saved."
+            routeMessage = "Regular riders saved for lunch and dinner."
             lists=true
             load()
         })
@@ -161,32 +161,55 @@ fun ProviderDailyOrdersScreen(repository: SupabaseProviderRepository, onDashboar
             }
         }})
     pendingShare?.let { (rider, customers) ->
-        PartnerWorkspace({pendingShare=null},"Message preview","To "+rider.optString("delivery_person"),
+        var part by remember(rider){ mutableIntStateOf(0) }
+        var snapshot by remember(rider){ mutableStateOf<List<String>?>(null) }
+        var issue by remember(rider){ mutableStateOf("") }
+        val gate=remember(rider){OperationsRequestGate()}
+        DisposableEffect(rider){onDispose{gate.invalidate()}}
+        val recipient=whatsappPhone(rider.optString("delivery_person_phone"))
+        PartnerWorkspace({if(!routeAssigning) pendingShare=null},"Message preview","To "+rider.optString("delivery_person"),
             text={LazyColumn(verticalArrangement=Arrangement.spacedBy(12.dp)){
+                if(issue.isNotBlank()) item{Text(issue,color=Color(0xFFB3261E),fontSize=12.sp)}
                 item{RouteTag("$selectedDate · $slot · ${customers.size} to deliver")}
                 item{RoutePanel{
                     Text("Confirm the rider before sharing private customer details.",fontSize=13.sp)
                     HorizontalDivider(color=OMist)
-                    Text(deliveryManifestText(slot,selectedDate,rider,customers,false),fontSize=13.sp,lineHeight=19.sp)
+                    Text(snapshot?.getOrNull(part) ?: deliveryManifestText(slot,selectedDate,rider,customers,false),fontSize=13.sp,lineHeight=19.sp)
                 }}
                 item{Text("The latest assigned list is fetched when you open WhatsApp.",fontSize=12.sp,color=OMuted)}
             }},
             confirmButton = {
-                Button(onClick = {
+                Button(enabled=!routeAssigning,onClick = {
                     routeAssigning = true
-                    repository.loadDeliveryShare(slot, selectedDate, rider.optString("delivery_person_id")) { result, message ->
+                    issue=""
+                    val request=gate.next()
+                    repository.loadDeliveryShare(slot, selectedDate, rider.optString("delivery_person_id")) share@{ result, message ->
                         routeAssigning = false
-                        if (result == null) routeMessage = message
-                        else {
-                            val fresh = jsonObjects(result.optJSONArray("customers"))
-                            if (fresh.isEmpty()) routeMessage = "No eligible meals remain for this rider. Refresh orders."
-                            else shareOnWhatsApp(context, result.optString("rider_phone"), deliveryManifestText(slot, selectedDate, rider, fresh, false))
+                        if(!gate.accepts(request)) return@share
+                        if(result==null){ issue=message?:"Could not refresh list.";return@share }
+                        val fresh=jsonObjects(result.optJSONArray("customers"))
+                        val phone=whatsappPhone(result.optString("rider_phone"))
+                        fun identity(rows:List<JSONObject>)=rows.groupingBy {
+                            Triple(it.optString("customer_name"),addressText(it.optJSONObject("address")),it.optString("main_course"))
+                        }.eachCount()
+                        if(phone!=recipient || !phone.matches(Regex("91[6-9][0-9]{9}")) || fresh.isEmpty() || identity(fresh)!=identity(customers)){
+                            issue="Route changed. Reopen Orders and review the rider.";return@share
+                        }
+                        val pages=routePages(fresh,1600,{Uri.encode(it).length}) { records ->
+                            deliveryManifestText(slot,selectedDate,rider,records,false)
+                        }
+                        when {
+                            pages.isEmpty() -> issue="A single address is too long to share. Check the order."
+                            snapshot!=null && snapshot!=pages -> issue="List changed. Reopen Orders and review the route."
+                            snapshot==null && pages.size>1 -> snapshot=pages
+                            !shareOnWhatsApp(context,phone,"Part ${part+1}/${pages.size}\n"+pages[part]) -> issue="Open WhatsApp or WhatsApp Business and try again."
+                            part+1<pages.size -> part++
+                            else -> pendingShare=null
                         }
                     }
-                    pendingShare = null
-                }) { Text("Open WhatsApp") }
+                }) { Text(snapshot?.let{"WhatsApp ${part+1}/${it.size}"}?:"Open WhatsApp") }
             },
-            dismissButton = { TextButton(onClick = { pendingShare = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(enabled=!routeAssigning,onClick = { pendingShare = null }) { Text("Cancel") } }
         )
     }
 
@@ -202,7 +225,7 @@ fun ProviderDailyOrdersScreen(repository: SupabaseProviderRepository, onDashboar
                 }
             }
         },
-        bottomBar = { ProviderNavigation("Orders", onDashboard, {}, onEarnings, onProfile, onCosts) }
+        bottomBar = { ProviderNavigation("Orders", onDashboard, {}, onEarnings, onCosts) }
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(start = 15.dp, end = 15.dp, top = 15.dp, bottom = 100.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             item {
@@ -236,7 +259,7 @@ fun ProviderDailyOrdersScreen(repository: SupabaseProviderRepository, onDashboar
                     }
                 }
                 item { Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                    if(!preview) dashboard?.optString("provider_id")?.takeIf{it.isNotBlank()}?.let { SubscriberAreas(repository,it,orders=true){} }
+                    if(!preview) dashboard?.optString("provider_id")?.takeIf{it.isNotBlank()}?.let { SubscriberAreas(repository,it,orders=true,onSaved={load(true)}){} }
                     TextButton(onClick = { showSummary = !showSummary }, modifier = Modifier.fillMaxWidth()) {
                     Text(if (showSummary) "Hide summary" else "Meal summary", fontSize = ProviderType.caption)
                     Icon(if (showSummary) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
@@ -413,14 +436,9 @@ private fun deliveryManifestText(slot: String, date: String, rider: JSONObject, 
     append("Customer data is confidential and must be used only for today's assigned deliveries.")
 }
 
-private fun shareOnWhatsApp(context: Context, riderPhone: String, text: String) {
-    val direct = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/${whatsappPhone(riderPhone)}?text=${Uri.encode(text)}"))
-    runCatching { context.startActivity(direct) }.onFailure {
-        runCatching {
-            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, text)
-            }, "Share delivery list"))
-        }
+private fun shareOnWhatsApp(context: Context, phone: String, text: String):Boolean {
+    val uri=Uri.parse("https://wa.me/$phone?text=${Uri.encode(text)}")
+    return listOf("com.whatsapp","com.whatsapp.w4b").any { app ->
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,uri).setPackage(app)) }.isSuccess
     }
 }

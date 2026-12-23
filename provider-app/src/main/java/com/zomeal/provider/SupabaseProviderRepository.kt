@@ -435,11 +435,17 @@ class SupabaseProviderRepository(context: Context) {
         body = JSONObject().put("target_slot", slot).put("target_date", date).put("target_rider", riderId), authenticated = true
     ) { code, json -> if (code in 200..299) callback(json, null) else callback(null, errorMessage(json, "Delivery list could not be loaded")) }
 
-    fun updateDailyMealStatus(slot: String, status: String, date: String? = null, callback: (AuthResult) -> Unit) = requestAsync(
-        path = "/rest/v1/rpc/provider_update_daily_meal_status",
-        body = JSONObject().put("target_slot", slot).put("target_date", date?.takeIf { it.isNotBlank() } ?: JSONObject.NULL).put("new_status", status),
+    fun finishDeliveries(slot: String, date: String, ids: List<String>, callback: (AuthResult) -> Unit) = requestAsync(
+        path = "/rest/v1/rpc/partner_finish_deliveries",
+        body = JSONObject().put("target_slot",slot).put("target_date",date).put("expected_meals",JSONArray(ids)),
         authenticated = true
-    ) { code, json -> callback(if (code in 200..299) AuthResult(true) else AuthResult(false, errorMessage(json, "Meal status could not be updated"))) }
+    ) { code, json ->
+        callback(when {
+            code == 404 -> AuthResult(false,"Delivery confirmation needs the server safety update.")
+            code in 200..299 && ids.isNotEmpty() && json?.optInt("updated")==ids.size -> AuthResult(true)
+            else -> AuthResult(false,errorMessage(json,"Refresh and review deliveries before retrying."))
+        })
+    }
 
     fun advanceKitchenStage(slot: String, date: String, stage: String, callback: (AuthResult) -> Unit) = requestAsync(
         path = "/rest/v1/rpc/provider_advance_kitchen_stage",
@@ -458,6 +464,10 @@ class SupabaseProviderRepository(context: Context) {
         body = JSONObject().put("target_slot", slot).put("target_date", date?.takeIf { it.isNotBlank() } ?: JSONObject.NULL),
         authenticated = true
     ) { code, json -> callback(if (code in 200..299) AuthResult(true, "${json.optInt("assigned")} meals assigned") else AuthResult(false, errorMessage(json, "Routes could not be assigned"))) }
+
+    fun loadDemoPayments(callback: (JSONObject?) -> Unit) = requestAsync(
+        path = "/rest/v1/rpc/partner_demo_payments", body = JSONObject(), authenticated = true
+    ) { code, json -> callback(if(code in 200..299)json else null) }
 
     fun loadEarningsSummary(callback: (JSONObject?, String?) -> Unit) = requestAsync(
         path = "/rest/v1/rpc/provider_earnings_summary",
@@ -507,6 +517,10 @@ class SupabaseProviderRepository(context: Context) {
     fun recipeBook(callback:(JSONObject?,String?)->Unit)=kitchenRpc("provider_recipe_book",JSONObject(),callback)
     fun saveRecipe(payload:JSONObject,callback:(JSONObject?,String?)->Unit)=kitchenRpc("provider_recipe_save",JSONObject().put("payload",payload),callback)
     fun saveInventory(payload:JSONObject,callback:(JSONObject?,String?)->Unit)=kitchenRpc("provider_inventory_save",JSONObject().put("payload",payload),callback)
+    fun cashBook(callback:(JSONObject?,String?)->Unit) = kitchenRpc("partner_cash_book",JSONObject(),callback)
+    fun reportCash(subscription:String, amount:Long, receipt:String, deposit:String, callback:(JSONObject?,String?)->Unit) =
+        kitchenRpc("partner_cash_report",JSONObject().put("subscription",subscription).put("amount",amount)
+            .put("receipt_no",receipt).put("deposit",deposit),callback)
     fun transactionMonths(callback: (JSONObject?, String?) -> Unit) = kitchenRpc("provider_transaction_months", JSONObject(), callback)
     fun transactionPage(month: String, time: String?, id: String?, callback: (JSONObject?, String?) -> Unit) = kitchenRpc("provider_transaction_page", JSONObject().put("target_month",month).put("before_time",time ?: JSONObject.NULL).put("before_id",id ?: JSONObject.NULL), callback)
     fun staffMonth(month:String,callback:(JSONObject?,String?)->Unit)=kitchenRpc("provider_staff_month",JSONObject().put("target_month",month),callback)
@@ -568,11 +582,12 @@ class SupabaseProviderRepository(context: Context) {
     fun datedMenuChanges(payload:JSONObject?=null,callback:(JSONObject?,String?)->Unit)=requestAsync(
         "/rest/v1/rpc/provider_dated_menu_changes",JSONObject().put("payload",payload?:JSONObject.NULL),true
     ){code,json->if(code in 200..299)callback(json,null) else callback(null,errorMessage(json,"Menu changes unavailable"))}
-    internal fun subscribers(kitchen:String, details:Boolean, row:JSONObject?=null, label:String?=null,
+    internal fun subscribers(kitchen:String, details:Boolean, row:JSONObject?=null, label:String?=null, rider:String="",
         done:(JSONObject?,String?)->Unit) {
         val body=JSONObject().put("kitchen",kitchen).put("details",details)
         if(row!=null) body.put("target_subscription",row.getString("id")).put("expected_address",row.getJSONObject("address")).put("label",label)
-        requestAsync("/rest/v1/rpc/partner_subscribers",body,true) { code,json ->
+        if(row!=null && rider.isNotBlank()) body.put("chosen_rider",rider)
+        requestAsync("/rest/v1/rpc/partner_subscriber_routes",body,true) { code,json ->
             if(code in 200..299) done(json,null) else done(null,errorMessage(json,"Could not update subscriber list"))
         }
     }

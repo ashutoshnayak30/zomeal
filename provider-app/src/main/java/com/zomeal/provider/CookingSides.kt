@@ -17,11 +17,14 @@ internal fun cookingSides(batches: List<CookingBatch>, active: Int, menuNotes: S
         .groupBy({ it.substringBefore(':').trim().lowercase() }, { it.substringAfter(':').trim() })
     val defaults = notes(menuNotes)
     for ((meals, dishes, base) in batches) {
-        if (dishes == null) { incomplete = true; continue }
-        val local = notes(dishes.joinToString("\n") { it.substringAfter(" · Portions: ", "") })
+        val knownBase=base?.trim()?.takeIf { it.lowercase() in breads || it.equals("rice",true) }
+        val confirmed=dishes.orEmpty().filter { includedItems(it).isNotBlank() }
+        if(confirmed.isEmpty()) incomplete=true
+        val entries=confirmed+listOfNotNull(knownBase)
+        val local = notes(entries.joinToString("\n") { it.substringAfter(" · Portions: ", "") })
         val seen = mutableSetOf<String>()
         var missingBase=false
-        for (raw in dishes.flatMap { includedItems(it).split(',') }) {
+        for (raw in entries.flatMap { includedItems(it).split(',') }) {
             if(raw.isBlank()) continue
             val suffix = Regex("""\s*\((\d+\s*(?:pcs?\.?|pieces?)?)\)\s*$""",RegexOption.IGNORE_CASE).find(raw)
             val clean = raw.substringBeforeLast(suffix?.value ?: "\u0000").trim()
@@ -30,6 +33,7 @@ internal fun cookingSides(batches: List<CookingBatch>, active: Int, menuNotes: S
                 options.firstOrNull { it.equals(base?.trim(), true) } else clean
             if (name.isNullOrBlank()) { missingBase=true; continue }
             val key = name.lowercase()
+            if(knownBase!=null && (key in breads || key=="rice") && !key.equals(knownBase,true)) continue
             if (!seen.add(key)) continue
             val size = local[key]?.distinct()?.singleOrNull() ?: suffix?.groupValues?.get(1) ?: defaults[key]?.distinct()?.singleOrNull()
             val multiplier = size?.let { pieceSize.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }
@@ -42,6 +46,6 @@ internal fun cookingSides(batches: List<CookingBatch>, active: Int, menuNotes: S
         if(missingBase && seen.none { it in breads || it=="rice" }) undecided+=meals
     }
     return SidePlan(totals.values.toList(), incomplete || undecided>0,
-        if(incomplete) "Some meals lack side details. Check Orders."
+        if(incomplete) "Missing side details. Only confirmed portions are shown."
         else "Base not selected for $undecided. Confirm rice or bread before cooking.")
 }

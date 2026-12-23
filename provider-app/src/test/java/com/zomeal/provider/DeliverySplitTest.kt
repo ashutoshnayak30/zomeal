@@ -26,7 +26,23 @@ class DeliverySplitTest {
         assertTrue(meals.first().matches("751030","iter"))
         assertFalse(meals.first().matches("751001","iter"))
         val m=listOf(meals.first().copy(rider="A"))
-        assertEquals("A",splitRoutes(m,listOf("B"),emptyMap())["0"])
+        assertEquals("A",splitRoutes(m,listOf("A","B"),emptyMap())["0"])
+        assertEquals("B",splitRoutes(m,listOf("B"),emptyMap())["0"])
         assertEquals("B",splitRoutes(m,listOf("B"),mapOf("0" to "B"))["0"])
+    }
+    @Test fun offDutyManualChoiceDoesNotLeak() {
+        val result=splitRoutes(meals,listOf("B","C"),manual)
+        assertEquals(50,result.values.count{it=="B"})
+        assertEquals(50,result.values.count{it=="C"})
+    }
+    @Test fun longListKeepsEveryRecordOnce() {
+        val ids=meals.map{it.id}
+        val pages=routePages(ids,21,{it.length}) {it.joinToString(",")}
+        assertTrue(pages.size>1)
+        assertTrue(pages.all{it.length<=21})
+        assertEquals(ids,pages.flatMap{it.split(",")})
+    }
+    @Test fun neverSharePartialList() {
+        assertTrue(routePages(listOf("ok","oversized"),5,{it.length}){it.joinToString()}.isEmpty())
     }
 }
