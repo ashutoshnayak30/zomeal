@@ -121,4 +121,4 @@ document.querySelector('#editProvider').onclick=()=>{const p=selectedWorkspace?.
 document.querySelectorAll('.manual-provider-button').forEach(b=>b.addEventListener('click',()=>{editingProviderId=null;manualForm.reset();const phone=manualForm.querySelectorAll('input')[2];phone.disabled=false;phone.title='';manualTitle.textContent='Add a provider';manualDescription.textContent='Enter information received by phone, WhatsApp or in person.'}));
 
 // Restore the authenticated admin workspace after a refresh before asking the user to log in again.
-(async()=>{if(!ZomealAPI.configured)return;if(await ZomealAPI.restore()){login.classList.add('hidden');dashboard.classList.remove('hidden');try{await Promise.all([loadLiveQueue(),loadBusinessAnalytics()]);navigate('overview')}catch(error){showToast(error.message)}}})();
+(async()=>{if(window.adminRecoveryActive || ZomealAPI.inviteAccessToken() || !ZomealAPI.configured)return;if(await ZomealAPI.restore()){login.classList.add('hidden');dashboard.classList.remove('hidden');try{await Promise.all([loadLiveQueue(),loadBusinessAnalytics()]);navigate('overview')}catch(error){showToast(error.message)}}})();
