@@ -168,13 +168,56 @@ function renderDetail(data){const r=data.request,p=data.provider,row=selected||r
      if(!page)return showToast('Allow popups to print the receipt.');
      page.opener=null;
      page.document.title='Zomeal payout '+r.id;
-     page.document.body.style.cssText='font:16px/1.6 system-ui;margin:40px;color:#063d30';
-     page.document.body.innerHTML=receipt;
+     const style=page.document.createElement('style');
+     style.textContent=receiptStyles;
+     page.document.head.append(style);
+     page.document.body.innerHTML=printableReceipt(r,p);
      page.print();
    };
    card.append(print);
    card.insertAdjacentHTML('beforeend','<p>Recorded by · '+safe(r.reviewed_by||'Not available')+'</p>');
  }
+}
+const receiptStyles=`
+ @page{size:A4;margin:18mm 16mm}
+ *{box-sizing:border-box;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ body{margin:0 auto;max-width:178mm;font:14px/1.55 "Segoe UI",Arial,sans-serif;color:#15342c;overflow-wrap:anywhere}
+ header,section,footer{display:flex;justify-content:space-between;gap:22px;align-items:center}
+ header{border-top:6px solid #006344;padding:22px 0;border-bottom:1px solid #bed6cd}
+ header strong{font-size:32px;letter-spacing:-1.5px;color:#006344}
+ header strong span{color:#e6a20b}
+ h1{font-size:22px;margin:0;letter-spacing:-.4px}
+ small,th{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px}
+ small,footer{color:#526961}
+ section{padding:30px 0;align-items:flex-start}
+ section div{flex:1;min-width:0}
+ section b{display:block;font-size:18px;margin:5px 0}
+ section div:last-child,header div:last-child,td:last-child,th:last-child{text-align:right}
+ table{width:100%;border-collapse:collapse;table-layout:fixed}
+ th,td{padding:13px 14px;text-align:left;border-bottom:1px solid #d5e3dd}
+ th{color:white;background:#006344}
+ th:first-child{width:34%}
+ td:last-child{font-weight:600}
+ tfoot td{background:#e5f5eb;color:#005337;font-size:19px;font-weight:700;padding:18px 14px}
+ tfoot td:last-child{font-size:25px;font-weight:750}
+ aside{margin:24px 0;padding:14px 18px;background:#fff7e1;border-left:4px solid #efb535}
+ footer{margin-top:46px;border-top:1px solid #bed6cd;padding-top:14px;font-size:12px}
+`;
+function printableReceipt(r,p){
+ const ref=r.preferred_method==='CASH'?'Signed receipt no.':'Transaction ID / UTR';
+ const id=String(r.id);
+ return `<header><div><strong>Zomeal<span>.</span></strong><br>Partner settlements</div>
+ <div><h1>Payout receipt</h1><small>ZM-PAY-${safe(id.slice(0,8).toUpperCase())}</small></div></header>
+ <section><div><small>Paid to</small><b>${safe(p.name)}</b></div>
+ <div><small>Payment status</small><b>Paid</b>${r.paid_at?date(r.paid_at)+' IST':'Date not recorded'}</div></section>
+ <table><thead><tr><th>Payment details</th><th>Recorded value</th></tr></thead>
+ <tbody><tr><td>Payment method</td><td>${safe(r.preferred_method.replaceAll('_',' '))}</td></tr>
+ <tr><td>${ref}</td><td>${safe(r.payment_reference||'Not recorded')}</td></tr>
+ <tr><td>Requested on</td><td>${r.requested_at?date(r.requested_at)+' IST':'Not recorded'}</td></tr>
+ <tr><td>Payout request ID</td><td>${safe(id)}</td></tr></tbody>
+ <tfoot><tr><td>Net payout</td><td>${money(r.amount_paise)}</td></tr></tfoot></table>
+ <aside><b>Zomeal fee: 14% including GST</b><br>The standard fee applies to eligible meal sales. No additional fee is deducted from the net payout shown above.</aside>
+ <footer><b>zomeal.in</b><span>Manual payment record · Not a tax invoice or bank confirmation.</span></footer>`;
 }
 function paymentReceipt(r,p){
  return `<section style="overflow-wrap:anywhere"><h3>Zomeal · Payout receipt</h3>
@@ -183,7 +226,7 @@ function paymentReceipt(r,p){
  <b>${safe(r.payment_reference||'Not recorded')}</b></p>
  <p>Recorded paid: ${r.paid_at?date(r.paid_at)+' IST':'Not recorded'}<br>
  Requested: ${date(r.requested_at)} IST<br>Request ID: ${safe(r.id)}</p>
- <small>Manual payment record · Not independent bank confirmation.</small></section>`;
+ <p>Zomeal fee: 14% including GST</p><small>Manual payment record · Not independent bank confirmation.</small></section>`;
 }
 function canApprove(r){
  const queued=rows.find(x=>x.id===r.id);
