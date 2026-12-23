@@ -2,7 +2,7 @@ window.ZomealFinance=(()=>{
 const list=document.querySelector('#payoutList'),stats=document.querySelector('#payoutStats'),detailHost=document.querySelector('#payoutDetail'),actions=document.querySelector('#payoutDetailActions'),advanceList=document.querySelector('#advanceList');
 const destinationPanel=document.createElement('section');destinationPanel.className='panel destination-panel';destinationPanel.innerHTML='<div class="detail-card-head"><div><h3>Payout destination verification</h3><p>Approve provider UPI or bank destinations before settlements are requested.</p></div><span id="destinationCount" class="pending-chip">0 pending</span></div><div id="destinationList" class="payout-list"></div>';document.querySelector('#payoutsView').append(destinationPanel);const destinationList=destinationPanel.querySelector('#destinationList');
 let rows=[],advances=[],destinations=[],status='',search='',selected=null,searchTimer,controlsLoaded=false;
-const money=paise=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:2}).format((Number(paise)||0)/100);
+const money=paise=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:2,maximumFractionDigits:2}).format((Number(paise)||0)/100);
 const date=value=>value?new Date(value).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}):'—';
 const initials=name=>(name||'Provider').split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
 const view=document.querySelector('#payoutsView');
@@ -85,16 +85,16 @@ function renderStats(){
 }
 function render(){
  renderStats();
- draw(rows.filter(r=>(!status||r.status===status)&&[r.provider_name,r.id,r.provider_phone].some(v=>String(v||'').toLowerCase().includes(search.toLowerCase()))));
+ draw(rows.filter(r=>(!status||r.status===status)&&[r.provider_name,r.id,r.provider_phone,r.payment_reference,r.preferred_method].some(v=>String(v||'').toLowerCase().includes(search.toLowerCase()))));
 }
 function draw(items){
  visible=items;
- list.innerHTML='<div class="pay-grid"><b>Kitchen</b><b>Net payout</b><b>Target · IST</b><b>Status</b></div>';
+ list.innerHTML='<div class="pay-grid"><b>Kitchen</b><b>Net payout</b><b>Target / Paid · IST</b><b>Status</b></div>';
  if(!items.length)list.insertAdjacentHTML('beforeend','<p>No matching payout requests.</p>');
  items.forEach(r=>{
   const btn=document.createElement('button');
   btn.className='pay-grid';
-  btn.innerHTML=`<b>${safe(r.provider_name)}</b><strong>${money(r.amount_paise)}</strong><span>${due(r)?date(due(r)):'—'}</span><small>${safe(r.status)}</small>`;
+  btn.innerHTML=`<b>${safe(r.provider_name)}${r.payment_reference?`<br><small style="overflow-wrap:anywhere">ID: ${safe(r.payment_reference)}</small>`:""}</b><strong>${money(r.amount_paise)}</strong><span>${r.paid_at?"Paid "+date(r.paid_at):due(r)?date(due(r)):'—'}</span><small>${safe(r.status)}</small>`;
   btn.onclick=()=>{preview(r);if(window.innerWidth<=1200)review.scrollIntoView({block:'nearest'})};
   list.append(btn);
  });
@@ -133,7 +133,7 @@ function preview(r){
  }
 }
 document.querySelector('#exportPayouts').onclick=()=>{
- const csv=[['Kitchen','Request ID','Net INR','Status','Requested','Target IST'],...visible.map(r=>[r.provider_name,r.id,(Number(r.amount_paise)/100).toFixed(2),r.status,r.requested_at,due(r)?date(due(r)):''])].map(row=>row.map(v=>'"'+String(v??'').replace(/^\s*[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n');
+ const csv=[['Kitchen','Request ID','Net INR','Status','Requested','Target IST','Method','Transaction ID / receipt','Paid IST'],...visible.map(r=>[r.provider_name,r.id,(Number(r.amount_paise)/100).toFixed(2),r.status,r.requested_at,due(r)?date(due(r)):'',r.preferred_method,r.payment_reference,r.paid_at?date(r.paid_at):''])].map(row=>row.map(v=>'"'+String(v??'').replace(/^\s*[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n');
  const a=document.createElement('a');
  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='partner-payouts.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
 };
@@ -156,19 +156,89 @@ function releaseLabel(value, now=Date.now()){
 }
 function ledgerRows(entries){if(!entries?.length)return '<div class="finance-empty"><b>No ledger entries</b>No delivered-meal earnings have been recorded.</div>';return `<table class="ledger-table"><thead><tr><th>Date</th><th>Entry</th><th>Gross</th><th>Commission</th><th>Provider net</th><th>Availability</th></tr></thead><tbody>${entries.map(e=>`<tr><td>${e.service_date||date(e.created_at)}</td><td>${(e.meal_slot||e.entry_type).replaceAll('_',' ')}</td><td>${money(e.gross_paise)}</td><td>${money(e.commission_paise)}${e.entry_type==='ADVANCE_DISBURSEMENT'?' · 0%':''}</td><td><strong>${money(e.provider_net_paise)}</strong></td><td>${releaseLabel(e.available_at)}</td></tr>`).join('')}</tbody></table>`}
 async function open(id){selected=rows.find(x=>x.id===id);document.querySelector('#payoutsView').classList.add('hidden');document.querySelector('#payoutDetailView').classList.remove('hidden');document.querySelector('#pageTitle').textContent='Review payout request';document.querySelector('#crumb').textContent='Finance / Payout review';detailHost.innerHTML='<div class="finance-loader">Verifying earning ledger…</div>';actions.innerHTML='';try{const data=ZomealAPI.configured?await ZomealAPI.payoutDetail(id):{request:selected,provider:{name:selected.provider_name,phone:selected.provider_phone,status:'ACTIVE'},recent_entries:[]};renderDetail(data)}catch(error){detailHost.innerHTML=`<div class="panel finance-card"><h3>Could not verify this request</h3><p>${error.message}</p></div>`;showToast(error.message)}}
-function renderDetail(data){const r=data.request,p=data.provider,row=selected||r;detailHost.innerHTML=`<div class="finance-detail-grid"><div><section class="panel finance-card"><h3>${safe(p.name)}</h3><div class="finance-summary"><div><span>Requested payout</span><strong>${money(r.amount_paise)}</strong><small>${r.preferred_method.replace('_',' ')}</small></div><div><span>Earned & available</span><strong>${money(row.ledger_available_paise)}</strong><small>${row.delivered_meals||0} delivered meal entries</small></div><div><span>Reserved</span><strong>${money(row.reserved_paise)}</strong><small>Includes open payout requests</small></div></div><p class="finance-note"><b>Verification:</b> payment can only be marked paid with a unique payment reference. The ledger debit is then recorded automatically.</p></section><section class="panel finance-card"><h3>Delivered-meal earning ledger</h3>${ledgerRows(data.recent_entries)}</section></div><aside><section class="panel finance-card contact-card"><h3>Provider & payment instructions</h3><p><b>Status:</b> <span class="status-pill ${r.status.toLowerCase()}">${r.status}</span></p><p><b>Requested:</b> ${date(r.requested_at)}</p><p><b>Preferred method:</b> ${r.preferred_method.replace('_',' ')}</p><p><b>Provider note:</b> ${safe(r.provider_note||'No note supplied')}</p>${p.phone?`<a href="tel:${safe(p.phone)}">☎ Call ${safe(p.phone)}</a><a href="https://wa.me/91${p.phone.replace(/\D/g,'').slice(-10)}" target="_blank">Open WhatsApp ↗</a>`:'<p>No provider phone is available.</p>'}<p class="finance-note">Bank or UPI details are intentionally collected after provider activation. Verify them directly before sending money.</p></section></aside></div>`;renderActions(r)}
+function renderDetail(data){const r=data.request,p=data.provider,row=selected||r;detailHost.innerHTML=`<div class="finance-detail-grid"><div><section class="panel finance-card"><h3>${safe(p.name)}</h3><div class="finance-summary"><div><span>Requested payout</span><strong>${money(r.amount_paise)}</strong><small>${r.preferred_method.replace('_',' ')}</small></div><div><span>Earned & available</span><strong>${money(row.ledger_available_paise)}</strong><small>${row.delivered_meals||0} delivered meal entries</small></div><div><span>Reserved</span><strong>${money(row.reserved_paise)}</strong><small>Includes open payout requests</small></div></div><p class="finance-note"><b>Verification:</b> payment can only be marked paid with a unique payment reference. The ledger debit is then recorded automatically.</p></section><section class="panel finance-card"><h3>Delivered-meal earning ledger</h3>${ledgerRows(data.recent_entries)}</section></div><aside><section class="panel finance-card contact-card"><h3>Provider & payment instructions</h3><p><b>Status:</b> <span class="status-pill ${r.status.toLowerCase()}">${r.status}</span></p><p><b>Requested:</b> ${date(r.requested_at)}</p><p><b>Preferred method:</b> ${r.preferred_method.replace('_',' ')}</p><p><b>Provider note:</b> ${safe(r.provider_note||'No note supplied')}</p>${p.phone?`<a href="tel:${safe(p.phone)}">☎ Call ${safe(p.phone)}</a><a href="https://wa.me/91${p.phone.replace(/\D/g,'').slice(-10)}" target="_blank">Open WhatsApp ↗</a>`:'<p>No provider phone is available.</p>'}<p class="finance-note">Bank or UPI details are intentionally collected after provider activation. Verify them directly before sending money.</p></section></aside></div>`;renderActions(r,p);
+ if(r.status==='PAID'){
+   const card=detailHost.querySelector('.finance-card');
+   const receipt=paymentReceipt(r,p);
+   card.querySelector('.finance-note').outerHTML=receipt;
+   const print=document.createElement('button');
+   print.textContent='Print / Save receipt';
+   print.onclick=()=>{
+     const page=window.open('','_blank');
+     if(!page)return showToast('Allow popups to print the receipt.');
+     page.opener=null;
+     page.document.title='Zomeal payout '+r.id;
+     page.document.body.style.cssText='font:16px/1.6 system-ui;margin:40px;color:#063d30';
+     page.document.body.innerHTML=receipt;
+     page.print();
+   };
+   card.append(print);
+   card.insertAdjacentHTML('beforeend','<p>Recorded by · '+safe(r.reviewed_by||'Not available')+'</p>');
+ }
+}
+function paymentReceipt(r,p){
+ return `<section style="overflow-wrap:anywhere"><h3>Zomeal · Payout receipt</h3>
+ <strong>${safe(p.name)} · ${money(r.amount_paise)} · PAID</strong>
+ <p>${safe(r.preferred_method)} · ${r.preferred_method==='CASH'?'Signed receipt number':'Transaction ID / UTR'}<br>
+ <b>${safe(r.payment_reference||'Not recorded')}</b></p>
+ <p>Recorded paid: ${r.paid_at?date(r.paid_at)+' IST':'Not recorded'}<br>
+ Requested: ${date(r.requested_at)} IST<br>Request ID: ${safe(r.id)}</p>
+ <small>Manual payment record · Not independent bank confirmation.</small></section>`;
+}
 function canApprove(r){
  const queued=rows.find(x=>x.id===r.id);
  return !!queued && queued.status==='PENDING' && Number(queued.amount_paise)>=100000 &&
   Number(queued.ledger_available_paise)>=Number(queued.reserved_paise) &&
   (queued.preferred_method==='CASH'||destinations.some(d=>d.bound_requests?.includes(queued.id) && d.status==='VERIFIED'));
 }
-function renderActions(r){if(['PAID','REJECTED','CANCELLED'].includes(r.status)){actions.innerHTML=`<span class="status-pill ${r.status.toLowerCase()}">${r.status} · finalized</span>`;return}actions.innerHTML=`${r.status==='PENDING'?'<button data-next="APPROVED">✓ Approve</button><button class="danger" data-next="REJECTED">Reject</button>':''}${r.status==='APPROVED'?'<button data-next="PROCESSING">Mark processing</button>':''}${['APPROVED','PROCESSING'].includes(r.status)?'<button data-next="CANCELLED">Cancel unsent</button>':''}${r.status==='PROCESSING'?'<button class="primary" data-next="PAID">₹ Record payment</button>':''}`;if(r.status==='PROCESSING'&&['BANK_TRANSFER','UPI'].includes(r.preferred_method)){
+function renderActions(r,p){if(['PAID','REJECTED','CANCELLED'].includes(r.status)){actions.innerHTML=`<span class="status-pill ${r.status.toLowerCase()}">${r.status} · finalized</span>`;return}actions.innerHTML=`${r.status==='PENDING'?'<button data-next="APPROVED">✓ Approve</button><button class="danger" data-next="REJECTED">Reject</button>':''}${r.status==='APPROVED'?'<button data-next="PROCESSING">Mark processing</button>':''}${['APPROVED','PROCESSING'].includes(r.status)?'<button data-next="CANCELLED">Cancel unsent</button>':''}${r.status==='PROCESSING'?'<button class="primary" data-next="PAID">₹ Record payment</button>':''}`;if(r.status==='PROCESSING'&&['BANK_TRANSFER','UPI'].includes(r.preferred_method)){
  const reveal=document.createElement('button');reveal.textContent='View transfer details';
  reveal.onclick=async()=>{try{const d=await ZomealAPI.transferTarget(r.id);if(reveal.isConnected)alert([d.holder,d.destination,d.ifsc].filter(Boolean).join(' · '))}catch(e){showToast(e.message)}};
  actions.append(reveal)
-}actions.querySelectorAll('[data-next]').forEach(b=>b.onclick=()=>transition(r.id,b.dataset.next))}
-async function transition(id,next){if(next==='APPROVED'&&!canApprove({id}))return showToast('Check the payout review panel for the balance or verification issue.');if(!ZomealAPI.configured)return showToast('Connect Supabase to settle real requests.');let reference=null,note=null;if(next==='PAID'){reference=prompt('Enter the confirmed bank UTR or signed payment receipt number:')?.trim();if(!reference)return showToast('Payment reference is required')}else note=prompt(['REJECTED','CANCELLED'].includes(next)?'Confirm NO funds sent. State reason (never cancel an unknown transfer):':'Finance note (required for manual arrangements):')?.trim()||null;if(['REJECTED','CANCELLED'].includes(next)&&!note)return showToast('A rejection reason is required');if(!confirm(`Change this payout to ${next}?`))return;try{await ZomealAPI.reviewPayout(id,next,reference,note);showToast(`Payout marked ${next.toLowerCase()}`);status='';document.querySelectorAll('#payoutFilters button').forEach(x=>x.classList.toggle('active',x.dataset.status===''));await load();await open(id)}catch(error){showToast(error.message)}}
+}actions.querySelectorAll('[data-next]').forEach(b=>b.onclick=()=>b.dataset.next==="PAID"?recordPayment(r,p):transition(r.id,b.dataset.next))}
+function recordPayment(r,p){
+ const cash=r.preferred_method==='CASH';
+ const label=cash?'Signed receipt number':'Transaction ID / UTR';
+ const dialog=document.createElement('dialog');
+ dialog.style.cssText='width:min(400px,85vw);border:0;border-radius:18px;padding:24px;color:#123c31';
+ dialog.innerHTML=`<form><h3>Record payment</h3>
+ <p>${safe(p.name)} · ${money(r.amount_paise)} · ${safe(r.preferred_method)}</p>
+ <label>${label}<input required autocomplete="off" style="width:100%;box-sizing:border-box" placeholder="${cash?'From the signed receipt':'From the successful transfer'}"></label>
+ <small>6–64 letters, digits or hyphens. Use a unique reference.</small>
+ <p>This records a completed payment. It does not send money.</p>
+ <label><input type="checkbox" required style="width:auto"> I confirmed the full amount was paid.</label>
+ <p role="alert" style="color:#a32d20"></p>
+ <button type="button">Cancel</button> <button class="primary" type="submit">Record as paid</button></form>`;
+ document.body.append(dialog);
+ dialog.onclose=()=>dialog.remove();
+ dialog.querySelector('button').onclick=()=>dialog.close();
+ dialog.querySelector('form').onsubmit=async e=>{
+   e.preventDefault();
+   const ref=dialog.querySelector('input').value.trim().toUpperCase();
+   const feedback=dialog.querySelector('[role=alert]');
+   if(!/^[A-Z0-9-]{6,64}$/.test(ref)){
+     feedback.textContent=label+' must be 6–64 letters, digits or hyphens. Check the original reference.';
+     return;
+   }
+   const buttons=dialog.querySelectorAll('button');
+   buttons.forEach(b=>b.disabled=true);
+   dialog.oncancel=e=>e.preventDefault();
+   try{
+     await ZomealAPI.reviewPayout(r.id,'PAID',ref,null);
+   }catch(error){
+     feedback.textContent=error.message+' Check the payout status before retrying. Do not send money again.';
+     buttons.forEach(b=>b.disabled=false);
+     dialog.oncancel=null;
+     return;
+   }
+   dialog.close();
+   showToast('Payment recorded · '+ref);
+   await load();
+   await open(r.id);
+ };
+ dialog.showModal();
+}
+async function transition(id,next){if(next==='APPROVED'&&!canApprove({id}))return showToast('Check the payout review panel for the balance or verification issue.');if(!ZomealAPI.configured)return showToast('Connect Supabase to settle real requests.');let reference=null,note=null;if(next==='PAID')return;note=prompt(['REJECTED','CANCELLED'].includes(next)?'Confirm NO funds sent. State reason (never cancel an unknown transfer):':'Finance note (required for manual arrangements):')?.trim()||null;if(['REJECTED','CANCELLED'].includes(next)&&!note)return showToast('A rejection reason is required');if(!confirm(`Change this payout to ${next}?`))return;try{await ZomealAPI.reviewPayout(id,next,reference,note);showToast(`Payout marked ${next.toLowerCase()}`);status='';document.querySelectorAll('#payoutFilters button').forEach(x=>x.classList.toggle('active',x.dataset.status===''));await load();await open(id)}catch(error){showToast(error.message)}}
 async function manageAdvance(a){if(['REJECTED','CANCELLED','RECOVERED'].includes(a.status))return showToast(`Advance is ${a.status.toLowerCase()}`);let next;if(a.status==='PENDING')next=(prompt('Type APPROVED or REJECTED:')||'').trim().toUpperCase();else if(a.status==='APPROVED')next='DISBURSED';else return showToast(`${money(a.remaining_paise)} remains to be recovered automatically`);if(!['APPROVED','REJECTED','DISBURSED'].includes(next))return;let reference=null,note=null;if(next==='APPROVED'){const requested=Number(a.requested_amount_paise||a.amount_paise)/100,approved=Number(prompt(`Provider requested ₹${requested}. Enter the final agreed advance amount in ₹:`,requested));if(!approved||approved<=0)return;note=prompt('Required discussion/agreement note:')?.trim();if(!note)return showToast('A discussion note is required');try{await ZomealAPI.setAdvanceApprovedAmount(a.id,Math.round(approved*100),note);a.amount_paise=Math.round(approved*100)}catch(error){return showToast(error.message)}}else if(next==='DISBURSED'){reference=prompt(`Pay the full approved amount ${money(a.approved_amount_paise||a.amount_paise)}. Enter payment reference:`)?.trim();if(!reference)return showToast('Payment reference is required')}else{note=prompt('Rejection reason:')?.trim();if(!note)return showToast('A reason is required')}if(!confirm(`${next} advance of ${money(a.approved_amount_paise||a.amount_paise)} for ${a.provider_name}? Commission on this advance is 0%.`))return;try{await ZomealAPI.reviewAdvance(a.id,next,reference,note);showToast(`Advance marked ${next.toLowerCase()} · 0% commission`);await load()}catch(error){showToast(error.message)}}
 const reconciliationStats=document.querySelector('#reconciliationStats'),exceptionHost=document.querySelector('#reconciliationExceptions'),journalHost=document.querySelector('#journalEntries');
 function isoDay(value){return value.toISOString().slice(0,10)}
@@ -179,6 +249,7 @@ function renderReconciliation(data){reconciliationStats.innerHTML=`<article clas
  journalHost.querySelectorAll('.reverse-journal').forEach(button=>button.onclick=()=>showReversalForm(button.closest('[data-journal]')))}
 function showReversalForm(row){if(row.nextElementSibling?.classList.contains('reversal-row'))return;const formRow=document.createElement('tr');formRow.className='reversal-row';formRow.innerHTML='<td colspan="7"><form><label>Reason for audited reversal<input required minlength="8" placeholder="Explain the incorrect posting and supporting document"></label><button class="danger" type="button">Cancel</button><button class="primary" type="submit">Post reversal</button></form></td>';row.after(formRow);formRow.querySelector('.danger').onclick=()=>formRow.remove();formRow.querySelector('form').onsubmit=async event=>{event.preventDefault();const reason=formRow.querySelector('input').value.trim();if(reason.length<8)return showToast('Enter a clear reversal reason');if(!confirm('Post an immutable equal-and-opposite journal entry?'))return;try{await ZomealAPI.reverseFinanceJournal(row.dataset.journal,reason);showToast('Reversal journal posted');await loadReconciliation()}catch(error){showToast(error.message)}}}
 async function loadReconciliation(){if(!ZomealAPI.configured){reconciliationStats.innerHTML='';exceptionHost.innerHTML='<div class="finance-empty"><b>Connect Supabase to reconcile</b>Reconciliation uses real bank, gateway, and Zomeal transaction records.</div>';journalHost.innerHTML='';return}reconciliationStats.innerHTML='<div class="finance-loader">Reconciling transactions…</div>';exceptionHost.innerHTML='';journalHost.innerHTML='';try{const data=await ZomealAPI.financeReconciliation(document.querySelector('#reconciliationFrom').value,document.querySelector('#reconciliationTo').value);renderReconciliation(data)}catch(error){reconciliationStats.innerHTML='';exceptionHost.innerHTML=`<div class="finance-empty"><b>Reconciliation is not available yet</b>${error.message}<br>Push the finance journal migration, then refresh.</div>`}}
+document.querySelector('#payoutSearch').placeholder='Kitchen, phone or transaction ID';
 document.querySelector('#refreshPayouts').onclick=load;document.querySelector('#backToPayouts').onclick=()=>navigate('payouts');document.querySelectorAll('#payoutFilters button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#payoutFilters button').forEach(x=>x.classList.toggle('active',x===b));status=b.dataset.status;render()});document.querySelector('#payoutSearch').oninput=e=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{search=e.target.value.trim();render()},350)};
 document.querySelector('#refreshReconciliation').onclick=loadReconciliation;
 document.querySelector('#externalTransactionForm').onsubmit=async event=>{event.preventDefault();const type=document.querySelector('#externalType').value,reference=document.querySelector('#externalReference').value.trim(),amount=Number(document.querySelector('#externalAmount').value),occurred=document.querySelector('#externalOccurredAt').value,note=document.querySelector('#externalNote').value.trim()||null;if(!reference||!amount||amount<=0||!occurred)return showToast('Reference, positive amount, and date are required');try{await ZomealAPI.recordExternalTransaction(type,reference,Math.round(amount*100),new Date(occurred).toISOString(),'SETTLED',note);showToast('External transaction recorded');event.target.reset();document.querySelector('#externalOccurredAt').value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);await loadReconciliation()}catch(error){showToast(error.message)}};
