@@ -159,6 +159,7 @@ async function open(id){selected=rows.find(x=>x.id===id);document.querySelector(
 function renderDetail(data){const r=data.request,p=data.provider,row=selected||r;detailHost.innerHTML=`<div class="finance-detail-grid"><div><section class="panel finance-card"><h3>${safe(p.name)}</h3><div class="finance-summary"><div><span>Requested payout</span><strong>${money(r.amount_paise)}</strong><small>${r.preferred_method.replace('_',' ')}</small></div><div><span>Earned & available</span><strong>${money(row.ledger_available_paise)}</strong><small>${row.delivered_meals||0} delivered meal entries</small></div><div><span>Reserved</span><strong>${money(row.reserved_paise)}</strong><small>Includes open payout requests</small></div></div><p class="finance-note"><b>Verification:</b> payment can only be marked paid with a unique payment reference. The ledger debit is then recorded automatically.</p></section><section class="panel finance-card"><h3>Delivered-meal earning ledger</h3>${ledgerRows(data.recent_entries)}</section></div><aside><section class="panel finance-card contact-card"><h3>Provider & payment instructions</h3><p><b>Status:</b> <span class="status-pill ${r.status.toLowerCase()}">${r.status}</span></p><p><b>Requested:</b> ${date(r.requested_at)}</p><p><b>Preferred method:</b> ${r.preferred_method.replace('_',' ')}</p><p><b>Provider note:</b> ${safe(r.provider_note||'No note supplied')}</p>${p.phone?`<a href="tel:${safe(p.phone)}">☎ Call ${safe(p.phone)}</a><a href="https://wa.me/91${p.phone.replace(/\D/g,'').slice(-10)}" target="_blank">Open WhatsApp ↗</a>`:'<p>No provider phone is available.</p>'}<p class="finance-note">Bank or UPI details are intentionally collected after provider activation. Verify them directly before sending money.</p></section></aside></div>`;renderActions(r,p);
  if(r.status==='PAID'){
    const card=detailHost.querySelector('.finance-card');
+   r.coverage=data.coverage;
    const receipt=paymentReceipt(r,p);
    card.querySelector('.finance-note').outerHTML=receipt;
    const print=document.createElement('button');
@@ -194,7 +195,7 @@ const receiptStyles=`
  section b{display:block;font-size:18px;margin:5px 0}
  section div:last-child,header div:last-child,td:last-child,th:last-child{text-align:right}
  table{width:100%;border-collapse:collapse;table-layout:fixed}
- th,td{padding:13px 14px;text-align:left;border-bottom:1px solid #d5e3dd}
+ th,td{padding:10px 14px;text-align:left;border-bottom:1px solid #d5e3dd}
  th{color:white;background:#006344}
  th:first-child{width:34%}
  td:last-child{font-weight:600}
@@ -203,6 +204,11 @@ const receiptStyles=`
  aside{margin:24px 0;padding:14px 18px;background:#fff7e1;border-left:4px solid #efb535}
  footer{margin-top:46px;border-top:1px solid #bed6cd;padding-top:14px;font-size:12px}
 `;
+function coverageText(c){
+ if(!c?.start||!c.end)return 'Meal allocation unavailable';
+ const day=d=>new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'});
+ return `${day(c.start)} – ${day(c.end)}<br>Lunch: ${Number(c.lunch)} · Dinner: ${Number(c.dinner)} · Total: ${Number(c.lunch)+Number(c.dinner)}`;
+}
 function printableReceipt(r,p){
  const ref=r.preferred_method==='CASH'?'Signed receipt no.':'Transaction ID / UTR';
  const id=String(r.id);
@@ -211,7 +217,7 @@ function printableReceipt(r,p){
  <section><div><small>Paid to</small><b>${safe(p.name)}</b></div>
  <div><small>Payment status</small><b>Paid</b>${r.paid_at?date(r.paid_at)+' IST':'Date not recorded'}</div></section>
  <table><thead><tr><th>Payment details</th><th>Recorded value</th></tr></thead>
- <tbody><tr><td>Payment method</td><td>${safe(r.preferred_method.replaceAll('_',' '))}</td></tr>
+ <tbody><tr><td>Delivery period<br>Meals delivered</td><td>${coverageText(r.coverage)}</td></tr><tr><td>Payment method</td><td>${safe(r.preferred_method.replaceAll('_',' '))}</td></tr>
  <tr><td>${ref}</td><td>${safe(r.payment_reference||'Not recorded')}</td></tr>
  <tr><td>Requested on</td><td>${r.requested_at?date(r.requested_at)+' IST':'Not recorded'}</td></tr>
  <tr><td>Payout request ID</td><td>${safe(id)}</td></tr></tbody>
@@ -226,7 +232,7 @@ function paymentReceipt(r,p){
  <b>${safe(r.payment_reference||'Not recorded')}</b></p>
  <p>Recorded paid: ${r.paid_at?date(r.paid_at)+' IST':'Not recorded'}<br>
  Requested: ${date(r.requested_at)} IST<br>Request ID: ${safe(r.id)}</p>
- <p>Zomeal fee: 14% including GST</p><small>Manual payment record · Not independent bank confirmation.</small></section>`;
+ <p>${coverageText(r.coverage)}</p><p>Zomeal fee: 14% including GST</p><small>Manual payment record · Not independent bank confirmation.</small></section>`;
 }
 function canApprove(r){
  const queued=rows.find(x=>x.id===r.id);
