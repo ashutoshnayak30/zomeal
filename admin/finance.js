@@ -209,6 +209,18 @@ function coverageText(c){
  const day=d=>new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'});
  return `${day(c.start)} – ${day(c.end)}<br>Lunch: ${Number(c.lunch)} · Dinner: ${Number(c.dinner)} · Total: ${Number(c.lunch)+Number(c.dinner)}`;
 }
+function breakdownRows(r){
+ const c=r.coverage;
+ if(!c || c.fees_paise==null)return '';
+ const gross=c.lunch_paise+c.dinner_paise;
+ if(gross-c.fees_paise+c.cash_paise+c.other_paise!==Number(r.amount_paise))return '';
+ const row=(label,value,bold=false)=>'<tr'+(bold?' style="background:#edf8f2;font-weight:700"':'')+'><td>'+safe(label)+'</td><td>'+money(value)+'</td></tr>';
+ return row('Lunch · '+c.lunch+' meals',c.lunch_paise)+row('Dinner · '+c.dinner+' meals',c.dinner_paise)
+ +row('Total revenue · '+(c.lunch+c.dinner)+' meals',gross,true)
+ +row(c.standard_fee?'Zomeal fee (14% including GST)':'Zomeal fee (including GST)',-c.fees_paise)
+ +row('Customer cash adjustment'+(c.cash_dates?' · '+c.cash_dates:''),c.cash_paise)
+ +(c.other_paise?row('Other adjustments',c.other_paise):'');
+}
 function printableReceipt(r,p){
  const ref=r.preferred_method==='CASH'?'Signed receipt no.':'Transaction ID / UTR';
  const id=String(r.id);
@@ -220,9 +232,10 @@ function printableReceipt(r,p){
  <tbody><tr><td>Delivery period<br>Meals delivered</td><td>${coverageText(r.coverage)}</td></tr><tr><td>Payment method</td><td>${safe(r.preferred_method.replaceAll('_',' '))}</td></tr>
  <tr><td>${ref}</td><td>${safe(r.payment_reference||'Not recorded')}</td></tr>
  <tr><td>Requested on</td><td>${r.requested_at?date(r.requested_at)+' IST':'Not recorded'}</td></tr>
- <tr><td>Payout request ID</td><td>${safe(id)}</td></tr></tbody>
- <tfoot><tr><td>Net payout</td><td>${money(r.amount_paise)}</td></tr></tfoot></table>
- <aside><b>Zomeal fee: 14% including GST</b><br>The standard fee applies to eligible meal sales. No additional fee is deducted from the net payout shown above.</aside>
+ <tr><td>Payout request ID</td><td>${safe(id)}</td></tr></tbody></table>
+ <table style="margin-top:18px"><thead><tr><th style="width:72%">Payout breakdown</th><th>Amount</th></tr></thead>
+ <tbody>${breakdownRows(r)}</tbody>
+ <tfoot><tr><td>Final payout</td><td>${money(r.amount_paise)}</td></tr></tfoot></table>
  <footer><b>zomeal.in</b><span>Manual payment record · Not a tax invoice or bank confirmation.</span></footer>`;
 }
 function paymentReceipt(r,p){
@@ -232,7 +245,7 @@ function paymentReceipt(r,p){
  <b>${safe(r.payment_reference||'Not recorded')}</b></p>
  <p>Recorded paid: ${r.paid_at?date(r.paid_at)+' IST':'Not recorded'}<br>
  Requested: ${date(r.requested_at)} IST<br>Request ID: ${safe(r.id)}</p>
- <p>${coverageText(r.coverage)}</p><p>Zomeal fee: 14% including GST</p><small>Manual payment record · Not independent bank confirmation.</small></section>`;
+ <p>${coverageText(r.coverage)}</p><table class="ledger-table"><tbody>${breakdownRows(r)}<tr><td>Final payout</td><td>${money(r.amount_paise)}</td></tr></tbody></table><small>Manual payment record · Not independent bank confirmation.</small></section>`;
 }
 function canApprove(r){
  const queued=rows.find(x=>x.id===r.id);
