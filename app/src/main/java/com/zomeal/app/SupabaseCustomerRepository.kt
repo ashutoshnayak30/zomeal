@@ -646,6 +646,8 @@ internal class SupabaseCustomerRepository(context:Context) {
         }.start()
     }
 
+    fun support(op:String,args:JSONObject,callback:(JSONObject?,String?)->Unit) =
+        rpc("support_workspace",JSONObject().put("op",op).put("args",args),callback)
     private fun rpc(name:String,body:JSONObject,callback:(JSONObject?,String?)->Unit){
         Thread{
             try{

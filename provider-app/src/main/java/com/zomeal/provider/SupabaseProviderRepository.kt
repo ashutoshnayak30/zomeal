@@ -536,6 +536,8 @@ class SupabaseProviderRepository(context: Context) {
     fun voidKitchenEntry(id: String, revision: Int, callback: (JSONObject?, String?) -> Unit) = kitchenRpc("provider_kitchen_void",JSONObject().put("target_id",id).put("target_revision",revision),callback)
     fun repeatKitchenEntry(id: String, month: String, callback: (JSONObject?, String?) -> Unit) = kitchenRpc("provider_kitchen_repeat",JSONObject().put("target_id",id).put("target_month",month),callback)
     fun loadDemoPreview(callback:(JSONObject?,String?)->Unit) = kitchenRpc("provider_demo_preview",JSONObject(),callback)
+    fun support(op:String,args:JSONObject,callback:(JSONObject?,String?)->Unit) =
+        kitchenRpc("support_workspace",JSONObject().put("op",op).put("args",args),callback)
     private fun kitchenRpc(name:String,body:JSONObject,callback:(JSONObject?,String?)->Unit) = requestAsync("/rest/v1/rpc/$name",body,true) { code,json ->
         if(code in 200..299) callback(json,null) else callback(null,errorMessage(json,"Kitchen records could not be saved or loaded"))
     }

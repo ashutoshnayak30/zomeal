@@ -6024,6 +6024,8 @@ private fun ProfileScreen(
 ) {
     val profileContext=LocalContext.current.applicationContext
     val subscriptionRepository = remember(profileContext) { SupabaseCustomerRepository(profileContext) }
+    var showTickets by remember{mutableStateOf(false)}
+    if(showTickets){SupportTickets(subscriptionRepository){showTickets=false};return}
     var dialog by remember { mutableStateOf<String?>(null) }
     var editAddress by remember { mutableStateOf(false) }
     var editProfile by remember { mutableStateOf(false) }
@@ -6043,6 +6045,7 @@ private fun ProfileScreen(
             item { SectionTitle("Account") }
             item { ProfileMenuCard(listOf(Triple(Icons.Outlined.AutoStories,"How Zomeal works","Replay the getting-started guide"))){showTour=true} }
             item { ProfileMenuCard(listOf(Triple(Icons.Outlined.Edit,"Edit profile","Name, delivery address and pincode"))) { editProfile=true } }
+            item { ProfileMenuCard(listOf(Triple(Icons.Outlined.RateReview,"Help & support","Raise a ticket or track replies"))) { showTickets=true } }
             item { ProfileMenuCard(listOf(Triple(Icons.Outlined.LocationOn, "Saved address", if (CustomerProfileStore.addressSaved) CustomerProfileStore.completeAddress else "Add your delivery address"), Triple(Icons.Outlined.AccountBalanceWallet, "Zomeal Wallet", "View live balance and transactions"))) { label -> when (label) { "Zomeal Wallet" -> onWallet(); else -> editAddress = true } } }
             requestSubmitted?.let { message ->
                 item {

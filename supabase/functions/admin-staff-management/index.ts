@@ -81,6 +81,18 @@ Deno.serve(async (request) => {
       return jsonResponse({ message: "Only a Super Administrator can change staff access" }, 403);
     }
 
+    if (action === "work_invite") {
+      if (callerTitle?.staff_role !== "SUPER_ADMIN") return jsonResponse({message:"Super Admin only"},403);
+      const {data: membership,error: lookupError}=await client.from("work_members")
+        .select("email").eq("id",String(body.id)).is("person",null).is("revoked_at",null)
+        .gt("invited_at",new Date(Date.now()-86400000).toISOString()).maybeSingle();
+      if (lookupError || !membership) return jsonResponse({message:"No pending invitation"},400);
+      const {error: sendError}=await client.auth.signInWithOtp({
+        email:membership.email, options:{shouldCreateUser:true,emailRedirectTo:"https://admin.zomeal.in/?staff-invite=1&work=1"}
+      });
+      if(sendError) return jsonResponse({message:"Could not send invite. Retry from the roster."},400);
+      return jsonResponse({message:"Invitation sent"});
+    }
     if (action === "list") {
       const { data: roleRows, error: roleError } = await client
         .from("user_roles")

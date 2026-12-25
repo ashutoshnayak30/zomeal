@@ -1,0 +1,122 @@
+const {PGlite}=require('@electric-sql/pglite');
+const assert=require('node:assert/strict'),fs=require('fs'),{JSDOM}=require('jsdom');
+(async()=>{
+ const db=new PGlite();
+ await db.exec(`create role anon;create role authenticated; create schema auth;
+ create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
+ create table profiles(id uuid primary key,is_active boolean);
+ create table user_roles(user_id uuid,role text);
+ create table audit_logs(actor_id uuid,action text,entity_type text,entity_id text,after_data jsonb);
+ insert into auth.users select gen_random_uuid(),'staff'||i||'@example.org',now() from generate_series(1,8)i;
+ insert into profiles select id,true from auth.users;
+ create function auth.uid() returns uuid language sql stable as $$select id from auth.users where email=current_setting('test.mail')$$;
+ create function is_super_administrator() returns boolean language sql stable as $$select current_setting('test.mail')='staff1@example.org'$$;`);
+ await db.exec(fs.readFileSync('supabase/migrations/202612250001_department_work.sql','utf8'));
+ const as=n=>db.exec("set test.mail='staff"+n+"@example.org'");
+ const call=async(op,args={})=>(await db.query('select staff_workspace($1,$2) as data',[op,JSON.stringify(args)])).rows[0].data;
+ await as(1);
+ assert.equal((await call('board')).departments.length,17);
+ const invite=async(n,department,level,overview=false)=>{
+  await as(1);
+  const position=(await call('position',{title:'Role '+n,department,level})).id;
+  const id=(await call('invite',{position,email:'staff'+n+'@example.org',overview})).id;
+  await as(n);await call('activate');return id;
+ };
+
+ await db.exec(fs.readFileSync('supabase/migrations/202612250002_sales_crm.sql','utf8'));
+
+ await db.exec(`alter table auth.users add phone text,add phone_confirmed_at timestamptz;
+ create table payment_orders(customer_id uuid,captured_at timestamptz,status text,test_mode boolean,amount_paise bigint);
+ create table partner_cash_receipts(customer_id uuid,reviewed_at timestamptz,status text);
+ create table customer_subscriptions(id uuid,customer_id uuid);
+ create table provider_financial_ledger(id uuid,subscription_id uuid,reference_entry_id uuid,entry_type text,gross_paise bigint,commission_paise bigint,metadata jsonb,created_at timestamptz);
+ `);
+ await db.exec(fs.readFileSync('supabase/migrations/202612250006_marketing.sql','utf8'));
+
+ await db.exec(`
+ alter table payment_orders add verified_at timestamptz,add updated_at timestamptz,add platform_fee_paise bigint;
+ alter table provider_financial_ledger add service_date date;
+ alter table partner_cash_receipts add created_at timestamptz;
+ alter table customer_subscriptions add status text,add start_date date,add end_date date;
+ create table providers(id uuid primary key,created_at timestamptz,status text);
+ create table subscription_meals(service_date date,status text,delivery_personnel_id uuid);
+ create table provider_payout_requests(status text,paid_at timestamptz,amount_paise bigint,requested_at timestamptz);
+ create table meal_complaints(id uuid primary key,customer_id uuid,issue text,details text,status text,created_at timestamptz,updated_at timestamptz);
+ create function is_provider_member(uuid) returns boolean language sql as $$select false$$;
+ insert into payment_orders(captured_at,status,test_mode,amount_paise,platform_fee_paise) values
+ (((now() at time zone 'Asia/Kolkata')::date-1)::timestamp at time zone 'Asia/Kolkata','CAPTURED',false,12000,200),
+ (now()-interval '1 day','CAPTURED',true,500000,1000);
+ insert into provider_financial_ledger(entry_type,commission_paise,service_date) select 'MEAL_EARNING',1400,(now() at time zone 'Asia/Kolkata')::date-1;
+ insert into provider_payout_requests values('PROCESSING',null,500000,now()-interval '25 hours');
+ insert into subscription_meals select (now() at time zone 'Asia/Kolkata')::date-i,'DELIVERED',null from generate_series(2,29)i cross join generate_series(1,20)j;
+ `);
+ for(const f of ['202612250003_team','202612250004_people','202612250005_support','202612250007_biki_brief'])
+  await db.exec(fs.readFileSync('supabase/migrations/'+f+'.sql','utf8'));
+ const fin=await invite(2,'Finance','manager'),sales=await invite(3,'Sales','manager',true),agent=await invite(4,'Sales','staff');
+ const read=async(scope,day)=>(await db.query("select biki_brief('daily',$1) data",[JSON.stringify({scope,day})])).rows[0].data;
+ await as(1);const d=await read();
+ await db.exec(`alter table subscription_meals add customer_id uuid,add delivery_address jsonb;
+ create table pincodes(code text primary key,city text,state text,is_enabled boolean);
+ create table provider_service_areas(provider_id uuid,pincode text,status text,effective_from date,effective_until date);
+ create table finance_external_transactions(status text,occurred_at timestamptz,transaction_type text,amount_paise bigint);
+ insert into pincodes values('751001','Bhubaneswar','Odisha',true);
+ insert into providers values(gen_random_uuid(),now(),'ACTIVE');
+ insert into provider_service_areas select id,'751001','APPROVED',null,null from providers;
+ insert into finance_external_transactions values('SETTLED','2024-02-03','COLLECTION',50000),('PENDING','2024-02-03','PAYOUT',60000);
+ insert into subscription_meals(service_date,status,customer_id,delivery_address)
+ select dt,'DELIVERED',id,'{"pincode":"751001"}' from auth.users cross join (values(date '2024-01-21'),(date '2024-02-03')) as days(dt)
+ where email='staff2@example.org' or (dt='2024-01-21' and email='staff3@example.org');`.replaceAll('2024-',(new Date().getUTCFullYear()-1)+'-'));
+ await db.exec(fs.readFileSync('supabase/migrations/202612250008_command_centre.sql','utf8'));
+ const month=(new Date().getUTCFullYear()-1)+'-02-01';
+ const command=async()=> (await db.query("select ceo_command('month',$1) data",[JSON.stringify({month})])).rows[0].data;
+ const report=await command(),last=report.history.at(-1);
+ assert.deepEqual([report.history.length,last.prior_customers,last.retained,last.deposits,last.entries],[6,2,1,50000,1]);
+ assert.equal(report.cities.find(c=>c.city==='Bhubaneswar').kitchens,1);
+ await as(2);await assert.rejects(command(),/Super Admin/);
+ await as(1);
+ assert.equal(d.teams.length,17);assert.equal(d.series.length,29);
+ assert.equal(d.series.at(-1).values.collections,12000);assert.equal(d.live.payouts,1);
+ await as(2);const f=await read(fin);assert.equal(f.teams.length,1);assert.equal(f.live.payouts,1);assert.ok(!('calls' in f.series[0].values));
+ await as(3);const s=await read(sales);assert.equal(s.teams.length,17);assert.ok(!('collections' in s.series[0].values));
+ await as(4);await assert.rejects(read(fin));await assert.rejects(read(agent,'2099-01-01'));
+ assert.equal((await read(agent)).teams.length,1);
+ const w=new JSDOM('<main></main>',{runScripts:'outside-only'}).window;
+ const root=w.document.querySelector('main');
+ w.eval(fs.readFileSync('admin/biki-brief.js','utf8'));
+ let value=d;
+ w.ZomealAPI={businessDashboard:{workspace:async()=>value}};
+ await w.BikiBrief(root,null);
+ assert.match(root.textContent,/Delivered meals: 0 vs 20 median/);
+ assert.match(root.textContent,/Payouts open over 24h: 1/);
+ root.querySelector('[name=query]').value='Revenue';
+ root.querySelector('#question').requestSubmit();
+ assert.match(root.querySelector('#answer').textContent,/₹16.00/);
+ const panel=w.document.createElement('div');w.document.body.append(panel);
+ w.eval(fs.readFileSync('admin/command.js','utf8'));
+ w.ZomealAPI.businessDashboard.workspace=async name=>name==='ceo_command'?report:d;
+ await w.CEOCommand(panel);
+ assert.match(panel.textContent,/50.0%/);assert.match(panel.textContent,/Bhubaneswar/);
+ assert.match(panel.textContent,/Missing entries treated as zero/);
+ assert.match(panel.textContent,/Payouts open over/);
+ let output;
+ w.URL.createObjectURL=b=>{output=b;return 'blob:test'};
+ w.URL.revokeObjectURL=()=>{};w.HTMLAnchorElement.prototype.click=()=>{};
+ panel.querySelector('#csv').click();assert.ok(output.size>200);
+ panel.remove();
+ w.ZomealAPI.businessDashboard.workspace=async()=>value;
+ await w.BikiBrief(root,null,true);
+ assert.match(root.textContent,/Payouts open over 24h/);
+ value=JSON.parse(JSON.stringify(d));
+ value.series.forEach(x=>{x.values.delivered=25});
+ await w.BikiBrief(root,null);
+ assert.match(root.textContent,/Next-day estimates/);
+ assert.match(root.textContent,/Delivered meals250/);
+ value={...d,day:d.today};
+ await w.BikiBrief(root,null);
+ assert.doesNotMatch(root.textContent,/0 vs 20 median/);
+ value=await read(agent);await w.BikiBrief(root,agent);
+ assert.doesNotMatch(root.textContent,/Payouts open over|Gateway collections/);
+ await db.query('update work_members set revoked_at=now() where id=$1',[agent]);
+ await assert.rejects(read(agent));
+ await db.close();console.log('BIKI tests passed');
+})().catch(e=>{console.error(e.message,e.where,e.stack?.slice(0,350));process.exit(1)});

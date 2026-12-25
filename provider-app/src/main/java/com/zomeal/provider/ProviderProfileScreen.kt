@@ -36,6 +36,8 @@ private data class PolicyContent(val title:String,val text:String)
 
 @Composable fun ProviderProfileScreen(repository:SupabaseProviderRepository,onBack:()->Unit,onOrders:()->Unit,onUploadedData:()->Unit,onManageBusiness:()->Unit,onEarnings:()->Unit,onPayoutDetails:()->Unit,onCosts:()->Unit,onSignOut:()->Unit){
  val context = LocalContext.current
+ var supportKitchen by remember{mutableStateOf<String?>(null)}
+ supportKitchen?.let{SupportTickets(repository,it){supportKitchen=null};return}
  var showFeedback by remember{mutableStateOf(false)}
  if(showFeedback){ProviderMealFeedbackScreen(repository){showFeedback=false};return}
  val legal = remember { JSONObject(context.assets.open("legal-policies.json").bufferedReader().use { it.readText() }).getJSONObject("policies") }
@@ -71,6 +73,9 @@ private data class PolicyContent(val title:String,val text:String)
     if(p.optInt("pending_change_requests")>0)item{ProfileNotice("${p.optInt("pending_change_requests")} business update is waiting for Zomeal review. Your approved listing remains live.",false)}
    }
    item{ProfileSection("Business management"){ProfileAction(Icons.Outlined.FolderOpen,"My uploaded data","View your approved profile, photos, packages and seven-day menus",onUploadedData);ProfileAction(Icons.Outlined.EditNote,"Manage business","Edit profile, packages, weekly menus and photographs",onManageBusiness);ProfileAction(Icons.Outlined.Handshake,"Our agreement","View your agreed commercial terms and commission"){showAgreement=true};ProfileAction(Icons.Outlined.AccountBalanceWallet,"Earnings & advances","Delivered-meal earnings, payouts and advances",onEarnings);ProfileAction(Icons.Outlined.AccountBalance,"Payout details","Add or verify your settlement bank account or UPI",onPayoutDetails)}}
+   profile?.optString("provider_id")?.takeIf{it.isNotBlank()}?.let{ kitchen ->
+    item{ProfileSection("Partner support"){ProfileAction(Icons.Outlined.RateReview,"Help & support","Raise a ticket or track replies"){supportKitchen=kitchen}}}
+   }
    item{ProfileSection("Customer feedback"){ProfileAction(Icons.Outlined.RateReview,"Ratings & complaints","Meal ratings, food photos and support callback requests"){showFeedback=true}}}
    item{ProfileSection("Help, legal & policies"){
     ProfileAction(Icons.Outlined.Description,"Partner terms & payouts","14% standard fee, ₹1,000 minimum, cash and food safety"){openPolicy("provider-terms")}

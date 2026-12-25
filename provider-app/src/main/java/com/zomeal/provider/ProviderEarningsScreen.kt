@@ -118,6 +118,7 @@ fun ProviderEarningsScreen(
                 if(!live)return@transactionPage
                 if(res?.optJSONArray("entries")==null || err!=null){problem=err ?: "Ledger unavailable";return@transactionPage}
                 val batch=jsonList(res.optJSONArray("entries")).take(50)
+                batch.forEach { it.put("kitchen",res.optString("kitchen")) }
                 all.addAll(batch)
                 when {
                     res.optBoolean("has_more") && batch.isNotEmpty() && batch.last().optString("id")!=cursor?.optString("id") -> read(m,batch.last())
@@ -467,7 +468,7 @@ private fun LazyListScope.payoutList(rows:List<JSONObject>,pick:(JSONObject)->Un
         if(demo) Text("DEMO ONLY · No money transferred",fontWeight=FontWeight.Bold,color=EBrand)
         MetricBox(if(demo)"DEMO · "+row.optString("status") else row.optString("status"),amount,if(paid)EMist else sand,Modifier.fillMaxWidth())
         lines.forEach{(label,v)->Text(label,fontSize=11.sp,color=EMuted);androidx.compose.foundation.text.selection.SelectionContainer{Text(v,fontSize=13.sp)}}
-        if(paid)Export(if(demo)"DEMO-Receipt" else "Receipt","PDF",listOf(if(demo)"DEMO ONLY - No funds sent - $amount" else "Paid $amount")+lines.map{it.first+": "+it.second})
+        if(paid)Export(if(demo)"DEMO-Receipt" else "Receipt","PDF",emptyList(),listOf(row))
         NavLine("Report an issue",Icons.Outlined.HelpOutline,help)
     }
 }
@@ -494,11 +495,11 @@ private fun LazyListScope.payoutList(rows:List<JSONObject>,pick:(JSONObject)->Un
             if(rows.isEmpty())EmptyEarnings("No posted transactions in this month.")
             else Export("$report-$month",format,listOf("Posted,Type,Slot,Commission INR,Ledger net INR,Ledger ID")+rows.map{r->
                 listOf(posted(r),r.optString("entry_type"),r.optString("meal_slot").replace("null",""),java.math.BigDecimal.valueOf(r.optLong("commission_paise"),2),java.math.BigDecimal.valueOf(r.optLong("provider_net_paise"),2),r.optString("id")).joinToString(",")
-            })
+            },rows)
         }
     }
 }
-@Composable private fun Export(name:String,format:String,lines:List<String>){
+@Composable private fun Export(name:String,format:String,lines:List<String>,rows:List<JSONObject>){
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val save=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument(if(format=="PDF")"application/pdf" else "text/csv")){uri->
@@ -507,17 +508,7 @@ private fun LazyListScope.payoutList(rows:List<JSONObject>,pick:(JSONObject)->Un
                 requireNotNull(context.contentResolver.openOutputStream(uri)).use{out->
                     if(format=="CSV")out.write(lines.joinToString("\r\n").toByteArray())
                     else {
-                        val pdf=android.graphics.pdf.PdfDocument()
-                        try {
-                        val paint=android.graphics.Paint().apply{textSize=10f}
-                        lines.chunked(38).forEachIndexed{i,chunk->
-                            val page=pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(842,595,i+1).create())
-                            page.canvas.drawText("Zomeal Partner · $name",24f,26f,paint)
-                            chunk.forEachIndexed{n,line->page.canvas.drawText(line.replace(",","    "),24f,50f+n*14,paint)}
-                            pdf.finishPage(page)
-                        }
-                        pdf.writeTo(out)
-                        } finally { pdf.close() }
+                        writePartnerReport(out,name,rows)
                     }
                 }
             }.isSuccess}
