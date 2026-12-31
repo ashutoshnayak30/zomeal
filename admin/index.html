@@ -24,13 +24,42 @@
   <link rel="stylesheet" href="notifications.css" />
   <link rel="stylesheet" href="notification-schedules.css" />
   <link rel="stylesheet" href="banners.css" />
-  <link rel="stylesheet" href="provider-cleanup.css" />
+  
   <link rel="stylesheet" href="workspace.css" />
   <link rel="stylesheet" href="growth.css" />
   <link rel="stylesheet" href="demo.css" />
   <script src="growth.js"></script>
   <link rel="stylesheet" href="console.css">
-</head>
+<link rel="stylesheet" href="desk-design.css">
+<link rel="stylesheet" href="sales-visuals.css">
+<link rel="stylesheet" href="people-visuals.css">
+<link rel="stylesheet" href="finance-visuals.css">
+<link rel="stylesheet" href="marketing-visuals.css">
+<link rel="stylesheet" href="kitchen-desk.css">
+<link rel="stylesheet" href="support-visuals.css">
+<link rel="stylesheet" href="partner-desk.css">
+<link rel="stylesheet" href="accounts-desk.css">
+<script defer src="accounts-desk.js"></script>
+<link rel="stylesheet" href="safety.css"><script src="safety.js"></script>
+<link rel="stylesheet" href="insights.css"><script src="insights.js"></script>
+<link rel="stylesheet" href="legal-desk.css"><script src="legal-desk.js"></script>
+<link rel="stylesheet" href="audit-desk.css"><script src="audit-desk.js"></script>
+<link rel="stylesheet" href="service-desks.css"><link rel="stylesheet" href="leadership.css"><script src="leadership.js"></script>
+<style>
+#staffDesk .qa-count{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin-inline-start:.5rem;min-width:21px;height:21px;padding:0 6px;box-sizing:border-box;border-radius:99px;background:#c51636;color:white;font:bold 12px/1 system-ui;box-shadow:0 0 0 2px #fff;flex:none}
+#staffDesk .desk-rail .qa-count{margin-inline-start:auto}
+@media(prefers-reduced-motion:no-preference){#staffDesk .qa-count{animation:count-in .2s ease-out}@keyframes count-in{from{transform:scale(.7);opacity:.4}}}
+</style><style>
+#dashboard .sidebar{z-index:5;height:100dvh;overflow:hidden}
+#dashboard .sidebar #nav{flex:1 1 0;min-height:0;overflow-y:auto;scroll-behavior:auto;overscroll-behavior:contain}
+#dashboard #nav button{position:relative;pointer-events:auto;transform:none}
+#dashboard #nav button>*{pointer-events:none}
+@media(max-width:760px){#dashboard .sidebar:not(.open){visibility:hidden;pointer-events:none}#dashboard .sidebar.open{visibility:visible;z-index:60}}
+#toast:not(.show){visibility:hidden;pointer-events:none}
+.qa-delivery{display:flex;gap:16px;flex-wrap:wrap}.qa-delivery label{flex:1 1 210px}
+#kitchenSaveError{color:#ab1232;font-weight:600}
+#manualWeek [hidden]{display:none!important}
+</style><style>@media(max-width:1150px){#lowWalletView .low-wallet-template{grid-template-columns:minmax(0,1fr)}.lead-controls,.change-controls,.lead-filters,.change-filters,.lead-heading,.change-heading,.lead-heading-actions{flex-wrap:wrap}.lead-controls>*,.change-controls>*,.low-wallet-template>*{min-width:0;max-width:100%;box-sizing:border-box}}</style></head>
 <body>
   <div id="login" class="login-shell">
     <section class="login-art">
@@ -94,7 +123,7 @@
         <button class="active" data-view="overview"><span>⌂</span> Overview</button>
         <button data-view="staff"><span>♙</span> Admin users</button>
         <button id="accountsNav" data-view="accounts" class="hidden"><span aria-hidden="true">⌕</span> Users data</button>
-        <button id="providerCleanupNav" data-view="provider-cleanup" class="hidden"><span aria-hidden="true">♙</span> Provider cleanup</button>
+        
         <button id="lowWalletNav" data-view="low-wallet" class="hidden"><span aria-hidden="true">₹</span> Low wallet follow-ups</button>
         <button id="homeBannersNav" class="hidden"><span aria-hidden="true">▧</span> Home banners</button>
         <button id="notificationsNav" data-view="notifications" class="hidden"><span aria-hidden="true">♢</span> Push notifications</button>
@@ -102,7 +131,7 @@
         <p>APPROVALS</p>
         <button data-view="directory"><span>♙</span> Provider directory</button>
         <button data-view="changes"><span>↻</span> Provider change requests <b id="changeNavCount">0</b></button>
-        <button data-view="providers"><span>✓</span> Provider approvals <b>4</b></button>
+        <button data-view="providers"><span>✓</span> Provider approvals <b aria-live="polite">—</b></button>
         <button data-view="areas"><span>⌖</span> Service areas</button>
         <p>OPERATIONS</p>
         <button data-view="leads"><span>♧</span> Early access leads <b id="leadNavCount">0</b></button>
@@ -115,7 +144,7 @@
     <main>
       <header class="topbar">
         <button id="menuButton" class="menu-button">☰</button>
-        <div><p class="breadcrumb">Zomeal / <span id="crumb">Overview</span></p><h2 id="pageTitle">Production overview</h2></div>
+        <div><p class="breadcrumb">Zomeal / <span id="crumb">Overview</span></p><h2 id="pageTitle">Business overview</h2></div>
       </header>
 
       <div class="content" id="content">
@@ -212,7 +241,7 @@
             <section class="panel detail-card"><div class="detail-card-head"><div><h3>Packages and prices</h3><p>Provider-submitted prices</p></div><span class="complete-chip">Loading</span></div><div class="package-table"><div class="package-row heading"><span>Package</span><span>Meals</span><span>Duration</span><span>Price</span></div></div></section>
             <section class="panel detail-card"><div class="detail-card-head"><div><h3>Monday–Sunday menu</h3><p>Lunch and dinner are stored and reviewed separately.</p></div><div class="meal-tabs"><button class="active" data-meal="lunch">Lunch</button><button data-meal="dinner">Dinner</button></div></div><div id="weeklyMenu" class="weekly-menu"></div></section>
             <section id="providerPhotosSection" class="panel detail-card"><div class="detail-card-head"><div><h3>Provider photo library</h3><p>See every provider/admin upload and its approval state.</p></div><span id="photoCount" class="pending-chip">0 photos</span></div><div id="photoGallery" class="photo-library"></div></section>
-            <section class="panel detail-card"><div class="detail-card-head"><div><h3>Delivery personnel</h3><p>At least one active delivery phone is required.</p></div><button id="addDeliveryPerson" class="link">＋ Add number</button></div><div id="deliveryPeople" class="delivery-list"></div></section>
+            <section class="panel detail-card"><div class="detail-card-head"><div><h3>Delivery personnel</h3><p>The kitchen handles cooking, packaging and delivery.</p></div><button id="addDeliveryPerson" class="link">＋ Add number</button></div><div id="deliveryPeople" class="delivery-list"></div></section>
             <section class="panel detail-card"><div class="detail-card-head"><div><h3>Customer meal ratings</h3><p>Verified feedback from delivered subscription meals only.</p></div><span id="mealRatingSummary" class="complete-chip">Loading</span></div><div id="providerMealReviews" class="delivery-list"><div class="loading-row">Loading meal ratings…</div></div></section>
             <section id="adminUploadSection" class="panel detail-card"><div class="detail-card-head"><div><h3>Add photos as administrator</h3><p>Choose where the photo will appear before uploading.</p></div></div><form id="mediaUploadForm" class="media-upload"><div class="upload-purpose wide"><button type="button" class="upload-purpose-card active" data-type="PROVIDER_LOGO"><b>Provider profile</b><span>Logo or owner/profile image</span></button><button type="button" class="upload-purpose-card" data-type="MEAL"><b>Meal gallery</b><span>Complete thali or package meal</span></button><button type="button" class="upload-purpose-card" data-type="MENU_ITEM"><b>Individual item</b><span>Monday–Sunday lunch/dinner dish</span></button><button type="button" class="upload-purpose-card" data-type="KITCHEN"><b>Kitchen & packing</b><span>Kitchen, hygiene or packaging</span></button></div><input id="mediaType" type="hidden" value="PROVIDER_LOGO"><label id="mediaItemLabel" class="wide hidden">Select the exact menu item<select id="mediaItem"><option value="">Choose an item</option></select><small>This links the photo to that lunch or dinner dish.</small></label><label class="wide">Short photo description<input id="mediaAlt" required placeholder="Example: Monday lunch paneer butter masala"></label><label class="wide upload-drop"><b>Choose or drop an image</b><span>JPEG, PNG or WebP · maximum 5 MB</span><input id="mediaFile" type="file" accept="image/png,image/jpeg,image/webp" required></label><label class="check-line"><input id="mediaPrimary" type="checkbox"> Use as the primary photo in this category</label><button class="primary" type="submit">Upload and publish photo</button></form></section>
           </div><aside><section class="panel checklist"><h3>Activation checklist</h3><div><span>…</span><p><strong>Loading provider checks</strong><small>Waiting for live workspace data.</small></p></div></section><section class="panel disclaimer-card"><strong>Photo policy</strong><p>Review relevance, authenticity and presentation before approval.</p></section></aside></div>
@@ -223,14 +252,19 @@
 
   <div id="toast" class="toast"></div>
   <div id="photoModal" class="photo-modal hidden"><button id="closePhoto">×</button><div class="modal-image" id="modalImage"></div><div><p class="eyebrow green">PHOTO REVIEW</p><h3 id="modalTitle">Meal photo</h3><p id="modalMeta" class="muted"></p><label>Admin note<textarea placeholder="Add a reason when requesting changes"></textarea></label><div><button class="reject-button">Request changes</button><button class="primary protected-action">Approve photo</button></div></div></div>
-  <div id="manualProviderModal" class="manual-modal hidden"><div class="manual-dialog"><div class="manual-head"><div><p class="eyebrow green">MANUAL ONBOARDING</p><h2>Add a provider</h2><p>Enter information received by phone, WhatsApp or in person.</p></div><button id="closeManual">×</button></div><form id="manualProviderForm"><section><h3>Provider details</h3><div class="manual-grid"><label>Provider name *<input name="providerName" required placeholder="e.g. Maa Home Kitchen"></label><label>Contact person *<input required placeholder="Owner or manager"></label><label>Mobile number *<input required placeholder="10-digit number"></label><label>Dietary category *<select><option>Pure Veg</option><option>Non-Veg</option><option>Both</option></select></label><label class="wide">Business address *<input required placeholder="House/plot, street and locality"></label><label>City *<input value="Bhubaneswar"></label><label>State *<input value="Odisha"></label></div></section><section><h3>Serviceability & capacity</h3><div class="manual-grid"><label class="wide">Serviceable pincodes *<input required placeholder="751030, 751019"></label><label>Lunch capacity<input type="number"></label><label>Dinner capacity<input type="number"></label></div></section><section><h3>Package and pricing</h3><div class="package-entry"><label><input type="checkbox"> Lunch only</label><input type="number" placeholder="Price in rupees"><input placeholder="Delivery window"></div><div class="package-entry"><label><input type="checkbox"> Dinner only</label><input type="number" placeholder="Price in rupees"><input placeholder="Delivery window"></div><div class="package-entry"><label><input type="checkbox"> Lunch + Dinner</label><input type="number" placeholder="Price in rupees"><input placeholder="Plan duration"></div></section><section><div class="section-title"><div><h3>Monday–Sunday menu</h3><p>Main-course alternatives and fixed items can be edited later.</p></div><button type="button" id="copyMonday" class="link">Copy Monday to all</button></div><div id="manualWeek"></div></section><div class="manual-footer"><button type="submit" class="primary">Save provider & review →</button></div></form></div></div>
-  <script src="config.production.js"></script><script src="live.js"></script><script src="recovery.js"></script><script src="app.js"></script><script src="menu-builder.js"></script><script src="autosave.js"></script><script src="finance.js"></script><script src="changes.js"></script><script src="leads.js"></script><script src="accounts.js"></script><script src="provider-cleanup.js"></script><script src="low-wallet.js"></script><script src="notifications.js"></script><script src="notification-schedules.js"></script><script src="banners.js"></script>
+  <div id="manualProviderModal" class="manual-modal hidden"><div class="manual-dialog"><div class="manual-head"><div><p class="eyebrow green">MANUAL ONBOARDING</p><h2>Add a provider</h2><p>Enter information received by phone, WhatsApp or in person.</p></div><button id="closeManual">×</button></div><form id="manualProviderForm"><section><h3>Provider details</h3><div class="manual-grid"><label>Provider name *<input name="providerName" required placeholder="e.g. Maa Home Kitchen"></label><label>Contact person *<input required placeholder="Owner or manager"></label><label>Mobile number *<input required placeholder="10-digit number"></label><label>Dietary category *<select><option>Pure Veg</option><option>Non-Veg</option><option>Both</option></select></label><label class="wide">Business address *<input required placeholder="House/plot, street and locality"></label><label>City *<input value="Bhubaneswar"></label><label>State *<input value="Odisha"></label></div></section><section><h3>Serviceability & capacity</h3><div class="manual-grid"><label class="wide">Serviceable pincodes *<input required placeholder="751030, 751019"></label><label>Lunch capacity<input type="number"></label><label>Dinner capacity<input type="number"></label></div></section><section><h3>Package and pricing</h3><div class="package-entry"><label><input type="checkbox"> Lunch only</label><input type="number" placeholder="Price in rupees"><input placeholder="Delivery window"></div><div class="package-entry"><label><input type="checkbox"> Dinner only</label><input type="number" placeholder="Price in rupees"><input placeholder="Delivery window"></div><div class="package-entry"><label><input type="checkbox"> Lunch + Dinner</label><input type="number" placeholder="Price in rupees"><input placeholder="Plan duration"></div></section><section><div class="section-title"><div><h3>Monday–Sunday menu</h3><p>Main-course alternatives and fixed items can be edited later.</p></div><button type="button" id="copyMonday" class="link">Copy Monday to all</button></div><div id="manualWeek"></div></section><section><h3>Kitchen-managed delivery</h3>
+<p>Enter the kitchen’s own delivery contact. The kitchen handles cooking, packaging and delivery.</p>
+<div class="qa-delivery"><label>Kitchen delivery contact<input name="kitchenContact" maxlength="80"></label>
+<label>Kitchen delivery phone *<input name="kitchenPhone" required type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" placeholder="10-digit mobile number"></label></div>
+<p id="kitchenSaveError" role="alert"></p></section><div class="manual-footer"><button type="submit" class="primary">Save provider & review →</button></div></form></div></div>
+  <script src="config.production.js"></script><script src="live.js"></script><script src="recovery.js"></script><script src="sales-visuals.js"></script><script src="sales-crm.js"></script><script src="people-visuals.js"></script><script src="people.js"></script><script src="finance-visuals.js"></script><script src="planning.js"></script><script src="investors.js"></script><script src="company.js"></script><script src="command.js"></script><script src="biki-brief.js"></script><script src="marketing-visuals.js"></script><script src="marketing.js"></script><script src="support-visuals.js"></script><script src="support.js"></script><script src="team.js"></script><script src="kitchen-desk.js"></script><script src="partner-desk.js"></script><script src="service-desks.js"></script><script src="staff-desk.js"></script><script src="app.js"></script><script src="menu-builder.js"></script><script src="autosave.js"></script><script src="finance.js"></script><script src="changes.js"></script><script src="leads.js"></script><script src="accounts.js"></script><script src="low-wallet.js"></script><script src="notifications.js"></script><script src="notification-schedules.js"></script><script src="banners.js"></script>
 <script src="meal-reminders.js"></script>
 <link rel="stylesheet" href="meal-feedback.css">
+<link rel="stylesheet" href="compact.css">
 <script src="meal-feedback.js"></script>
 <script src="dated-menu-changes.js"></script>
 <script src="workspace.js"></script>
-<script src="demo.js"></script>
+
 <script src="transactions.js"></script>
 </body>
 </html>

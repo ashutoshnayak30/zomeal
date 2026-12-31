@@ -1,0 +1,9 @@
+.di-board .di-demo{padding:13px 18px;border-radius:12px;background:#fff2cd;color:#714009;font-weight:700}
+.di-board .di-brief{background:linear-gradient(110deg,#eefaf4,#f5f6ff);border-left:4px solid #00886b}
+.di-board .ac-mix{justify-content:space-evenly}
+.di-board .ac-ring strong{font-size:20px}
+.di-board .ac-row b{overflow-wrap:anywhere;max-width:135px}
+.di-board progress{max-width:105px;accent-color:#00886b;vertical-align:middle;margin-right:10px}
+.di-board small{display:block;margin-top:12px;color:#44645e}
+.di-board [data-rows]{overflow:auto}
+@media(prefers-reduced-motion:no-preference){.di-board article{transition:box-shadow .25s}.di-board article:hover{box-shadow:0 9px 24px #073d3712}.di-board .ac-row i{animation-duration:.7s}}

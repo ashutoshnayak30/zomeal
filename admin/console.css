@@ -1,5 +1,17 @@
 :root{--green:#007552;--cream:#f4f7f6;--line:#dfe8e4;--dark:#112f29;--muted:#536c65}
 #dashboard main{min-width:0}
+#staffDesk{margin:0 auto;max-width:1320px;padding:22px;overflow-wrap:anywhere}
+#staffDesk .desk-head,#staffDesk form,#staffDesk .desk-tools{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:14px 0}
+#staffDesk .desk-head{background:#073e35;color:white;padding:20px;border-radius:14px}
+#staffDesk .desk-head strong{margin-right:auto}
+#staffDesk .desk-card,#staffDesk details{background:white;border:1px solid var(--line);border-radius:14px;padding:20px;margin:14px 0;overflow:auto}
+#staffDesk :is(input,select,button){max-width:100%;border:1px solid #cedcd6;background:white;color:#13483e;padding:10px;font:inherit;border-radius:8px}
+#staffDesk label{display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%}
+#staffDesk :is(summary,button){cursor:pointer;font-weight:600}
+#staffDesk button.primary{background:#006948;color:white}
+#staffDesk progress{width:100%;accent-color:var(--green)}
+#staffDesk table{width:100%;text-align:left;margin-top:18px}
+#staffDesk :is(td,th){padding:9px;border-bottom:1px solid var(--line)}
 #dashboard #nav p[hidden]{display:none}
 @media(max-width:750px){
  #transactionsView .tx-scroll table{min-width:0}

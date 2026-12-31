@@ -1,0 +1,18 @@
+.kd-top,.kd-metrics{display:flex;align-items:center;flex-wrap:wrap;gap:20px;padding:22px;border-radius:20px;margin:14px 0}
+#staffDesk .kd-top{background:linear-gradient(115deg,#073b36,#00654f);color:white}
+.kd-top>div:first-child{flex:4 1 350px}
+#staffDesk .kd-top h2,#staffDesk .kd-top p{color:white;margin:6px 0}
+#staffDesk .kd-top small{color:#9cead1;letter-spacing:1.5px}
+.kd-top>div+div,.kd-metrics>div{flex:1 1 105px;font-size:14px}
+.kd-top strong,.kd-metrics strong{display:block;font-size:26px;font-variant-numeric:tabular-nums}
+.kd-metrics{background:#e1f3ed;color:#064c41}
+.kd-data{margin-top:24px}
+#staffDesk .kd .sv-bars span{white-space:normal;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference){
+ .kd-top,.kd-metrics,.kd .sv article{animation:kdEnter .42s ease-out both}
+ .kd .sv-bars rect:last-child{transform-origin:left;animation:kdFill .65s ease-out both}
+ .kd .sv-wheel svg{animation:kdTurn .65s ease-out}
+ @keyframes kdEnter{from{opacity:0;transform:translateY(7px)}}
+ @keyframes kdFill{from{transform:scaleX(0)}}
+ @keyframes kdTurn{from{opacity:0;transform:rotate(-120deg)}}
+}

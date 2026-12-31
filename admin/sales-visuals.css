@@ -1,0 +1,33 @@
+.sv{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(285px,100%),1fr));gap:16px;margin:18px 0}
+#staffDesk .sv article,.sv-now,#staffDesk .sv-crm #leadFilters{background:white;border:1px solid #dae7e2;border-radius:18px;padding:20px;box-shadow:0 5px 18px #13392b06}
+#staffDesk .sv article{display:flex;flex-direction:column;min-width:0}
+#staffDesk .sv h3{font-size:17px;margin:0 0 14px;letter-spacing:-.3px}
+.sv small,.sv-crm #daily>p{color:#55716b;font-size:13px}
+.sv-wheel{display:flex;align-items:center;gap:14px;flex:1;margin-bottom:14px}
+.sv-wheel>div{position:relative;width:43%;max-width:175px}
+.sv-wheel>div svg{display:block;width:100%;transform:rotate(-90deg)}
+.sv-wheel>div b{position:absolute;inset:0;display:grid;place-items:center;font-size:23px}
+.sv-wheel ul{padding:0;margin:0;flex:1}
+.sv-wheel li,.sv-bars>div{display:flex;gap:7px;align-items:center;font-size:13px;margin:6px 0}
+.sv b{margin-left:auto;font-variant-numeric:tabular-nums}
+.sv-bars{flex:1;margin-bottom:12px}
+.sv-bars>div{flex-wrap:wrap;margin:0 0 11px;gap:4px}
+.sv-bars span{max-width:88%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.sv-bars svg{width:100%;height:8px;border-radius:10px}
+.sv-now{display:flex;align-items:center;flex-wrap:wrap;gap:16px;background:#e1f5ec;color:#074a39}
+#staffDesk #svDue,#staffDesk .sv-crm #metricsDay button,#staffDesk .sv-sales #openCRM{background:#007956;color:white;margin-left:auto}
+#staffDesk .sv-sales #openCRM{width:100%}
+#staffDesk .sv-crm h2{font-size:clamp(23px,3vw,33px);letter-spacing:-.8px;margin:16px 0}
+#staffDesk .sv-crm .desk-card,#staffDesk .sv-crm #leads{overflow:auto}
+#staffDesk .sv-crm #leadFilters{margin:16px 0;scroll-margin:45px}
+#staffDesk .sv-crm #leadFilters :is(input,select){min-width:0;max-width:100%}
+#staffDesk .sv-crm [hidden]{display:none}
+@media(prefers-reduced-motion:no-preference){
+.sv-bars rect:last-child{animation:svGrow .65s ease-out both}
+.sv-wheel>div svg{animation:svTurn .7s ease-out both}
+:is(.sv-crm,.sv-sales) .tx-summary article{animation:svRise .38s ease-out both;transition:box-shadow .2s}
+:is(.sv-crm,.sv-sales) .tx-summary article:hover{box-shadow:0 6px 16px #073e3020}
+@keyframes svGrow{from{transform:scaleX(0)}}
+@keyframes svTurn{from{opacity:0;transform:rotate(-150deg)}}
+@keyframes svRise{from{opacity:0;transform:translateY(7px)}}}
+@media(max-width:420px){#staffDesk .sv article{padding:13px}.sv-wheel{gap:8px}.sv-wheel li{font-size:12px}}

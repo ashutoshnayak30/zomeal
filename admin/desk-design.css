@@ -1,0 +1,57 @@
+#staffDesk{max-width:1600px;font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:#143931;padding:clamp(12px,2vw,32px)}
+#staffDesk .desk-head{background:#fff;color:#123b33;border:1px solid #dce7e3;margin:0 0 22px;padding:14px 20px}
+#staffDesk .desk-head strong{font-size:17px}
+#staffDesk .desk-head strong:before{content:'';display:inline-block;background:#00805b;width:11px;height:11px;border-radius:50%;margin-right:10px;box-shadow:0 0 0 4px #e4f6ed}
+#staffDesk .desk-layout{display:grid;grid-template-columns:245px minmax(0,1fr);gap:24px;align-items:start}
+#staffDesk .desk-rail,.sidebar{background:#063c34;color:white}
+#staffDesk .desk-rail{padding:20px 12px;border-radius:18px;display:grid;gap:6px;position:sticky;top:36px}
+#staffDesk .desk-rail small{padding:6px 12px 12px;color:#a7d0c6;letter-spacing:2px;font-weight:700}
+#staffDesk .desk-rail button.primary,#staffDesk .desk-rail strong{display:flex;align-items:center;text-align:left;border:none;padding:12px;background:transparent;font-size:14px;line-height:1.45;color:white;border-radius:10px;gap:10px}
+#staffDesk .desk-rail button.primary:before{content:'›';color:#9ae5bb;font-size:20px}
+#staffDesk .desk-rail strong{background:#d5f6df;color:#053c30}
+#staffDesk .desk-rail button.primary:hover{background:#17584b}
+#staffDesk h1{font-size:clamp(24px,2vw,34px);letter-spacing:-.035em;margin:0 0 14px}
+#staffDesk #briefPreview:not(:empty){background:#e6f5ee;border-left:4px solid #058559;padding:10px 16px;border-radius:0 12px 12px 0}
+#staffDesk #briefPreview p{margin:4px 0}
+#staffDesk .desk-layout .desk-tools{padding:14px;background:white;border:1px solid #deeae5;border-radius:14px;font-size:14px}
+#staffDesk #reloadDesk{margin-left:auto;background:#007755;color:white}
+#staffDesk .tx-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:12px}
+#staffDesk .tx-summary article{padding:16px;border-radius:14px;border:1px solid #dbe7e2;background:white;color:#46645b;font-size:14px}
+#staffDesk .tx-summary article strong{display:block;color:inherit;font-size:30px;font-variant-numeric:tabular-nums}
+#staffDesk .tx-summary article:first-child{background:#075844;color:white}
+#staffDesk .tx-summary article:last-child{background:#fff5db;color:#764609}
+#staffDesk th{background:#edf5f1;font-size:13px;color:#36554d}
+#staffDesk tr:hover td{background:#f6faf7}
+#staffDesk button:focus-visible,#nav button:focus-visible{outline:3px solid #dd9b18;outline-offset:2px}
+#nav button{border-radius:10px;font-weight:500}
+#nav button.active{color:#063c34;background:#d5f6df;font-weight:700}
+@media(max-width:950px){#staffDesk .desk-layout{grid-template-columns:minmax(0,1fr);gap:16px}#staffDesk .desk-rail{position:static;display:flex;flex-wrap:wrap;padding:10px}#staffDesk .desk-rail small{display:none}#staffDesk .desk-rail button.primary{padding:8px}#staffDesk .desk-layout section{min-width:0;overflow:auto}}
+#staffDesk .sa section{min-width:0}
+#staffDesk .sa .desk-rail svg{flex:none}
+#staffDesk .sa .desk-rail button{width:auto;justify-content:flex-start;font-size:13px}
+#staffDesk .sa .desk-rail button:hover{background:#126154}
+#staffDesk .sa .desk-rail strong{background:#cef7db;color:#073e32}
+#staffDesk .sa-title{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#staffDesk .sa-title small,.sa-title span{color:#56746b;font-size:14px}
+#staffDesk .sa-title h1{margin:0;font-size:clamp(24px,3vw,34px);letter-spacing:-1px}
+#staffDesk .sa-title h2{margin:0;font-size:20px}
+#staffDesk .sa-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:22px 0}
+.sa-stats article,.sa-panel{background:white;border:1px solid #dce8e3;border-radius:18px;box-shadow:0 4px 14px #11362c05;overflow:hidden}
+.sa-stats article{padding:20px;font-size:14px;font-weight:600}
+.sa-stats b{display:block;font-size:34px;font-variant-numeric:tabular-nums;margin-top:8px}
+.sa-stats article:first-child{background:linear-gradient(115deg,#06453b,#057058);color:white}
+.sa-stats article:nth-child(2) b{color:#008457}
+.sa-stats article:nth-child(3) b{color:#aa6409}
+.sa-stats article:last-child b{color:#bb4034}
+.sa-panel .sa-title{padding:20px}
+.sa-scroll{overflow:auto}
+#staffDesk .sa table{min-width:680px;width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#staffDesk .sa td,#staffDesk .sa th{padding:14px 16px;text-align:right;border-bottom:1px solid #eef2ef}
+#staffDesk .sa :is(td,th):first-child{text-align:left}
+#staffDesk .sa td button{border:0;padding:0;color:#006f52;background:none;text-align:left;font-size:14px}
+#staffDesk .sa td button:hover{text-decoration:underline}
+#staffDesk .sa progress{width:70px;height:9px;accent-color:#00825c;margin-right:8px}
+#staffDesk #saSearch{max-width:100%}
+#staffDesk #deskSwitch[hidden]{display:none}
+@media(max-width:740px){#staffDesk .sa-stats{grid-template-columns:1fr 1fr;gap:9px}.sa-stats article{padding:13px}#staffDesk .sa .desk-rail{flex-wrap:nowrap;overflow:auto;max-width:100%}#staffDesk .sa .desk-rail>*{white-space:nowrap;flex:none}}
+

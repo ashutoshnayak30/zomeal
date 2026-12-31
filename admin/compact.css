@@ -1,0 +1,19 @@
+#loginForm[aria-busy] button{opacity:.65;cursor:progress}
+#staffDesk .qa-count{flex:none;white-space:nowrap;min-width:1.6em}
+@media(max-width:900px){
+ #staffDesk .desk-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+ #staffDesk .desk-layout>nav{position:static;width:auto;max-height:none;display:flex;flex-wrap:wrap;gap:6px}
+ #staffDesk .desk-layout>nav strong{flex-basis:100%}
+ #staffDesk .desk-head,#dashboard .workspace-head{flex-wrap:wrap;gap:8px}
+ #staffDesk :is(section,article,form,details,label,div,nav),#dashboard .workspace-controls label{min-width:0;overflow-wrap:anywhere}
+ #staffDesk :is(input,select,textarea,button,img,svg),#dashboard .workspace-controls :is(input,select){max-width:100%;box-sizing:border-box}
+ #staffDesk :is(button,select,input:not([type=checkbox],[type=radio])){min-height:44px;font-size:16px}
+ #staffDesk :is(section,article,details,div):has(>table){overflow-x:auto;max-width:100%}
+}
+@media(max-width:600px){
+ #staffDesk{padding:10px;width:100%;box-sizing:border-box}
+ #staffDesk .desk-head strong,#staffDesk form label,#dashboard .workspace-controls label{flex:1 1 100%}
+ #staffDesk :is(.ac-cards,.sv,.desk-layout form){grid-template-columns:minmax(0,1fr)}
+ #staffDesk form :is(input:not([type=checkbox],[type=radio]),select,textarea){width:100%;min-width:0}
+ #staffDesk .desk-layout>nav button{flex:1 1 130px;white-space:normal}
+}

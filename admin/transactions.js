@@ -14,7 +14,7 @@
   ['Finance',['transactions','payment-register','payouts','low-wallet']],
   ['People & kitchens',['accounts','directory','providers','changes','areas']],
   ['Growth',['leads','referrals','notifications','homeBannersNav']],
-  ['Administration',['staff','audit','provider-cleanup','demo']]
+  ['Administration',['staff','audit','demo']]
  ];
  for(const [title,keys] of groups){
    const label=document.createElement('p');label.textContent=title;nav.append(label);

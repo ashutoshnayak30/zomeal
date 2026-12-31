@@ -1,0 +1,7 @@
+.sd-board [data-extra]{margin-bottom:18px;padding:16px;border:1px solid #dce8e4;background:linear-gradient(112deg,#fff,#e6f6ef);border-radius:18px}
+.sd-board [data-extra] .ac-cards{background:none;color:#074d42;padding:8px 0}
+.sd-board [data-focus] p{border-left:4px solid #268670;padding:8px 14px;margin:6px 0;background:#f4f9f7;overflow-wrap:anywhere}
+.sd-board [data-focus] p.sd-urgent{background:#fff3ef;border-color:#c54544;color:#8b2425}
+.sd-board small,.sd-board .ac-head span{font-size:14px;color:#46615b}
+.sd-board .ac-cards strong{font-size:22px}
+@media(prefers-reduced-motion:no-preference){.sd-board .sv article{transition:transform .2s}.sd-board .sv article:hover{transform:translateY(-3px)}}

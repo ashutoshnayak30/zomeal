@@ -1,0 +1,23 @@
+#peopleHub .hv-days{display:flex;gap:3px;height:135px;margin:8px 0 14px}
+.hv-days>div{flex:1;min-width:0;color:#526b65;font-size:11px}
+.hv-days svg{width:100%;height:110px;border-radius:4px;display:block;margin-bottom:5px}
+#staffDesk #peopleHub .hv-filter{padding:16px;background:white;border:1px solid #dce8e3;border-radius:16px;display:flex;gap:16px;flex-wrap:wrap}
+#staffDesk #peopleHub :is(input,select,label){min-width:0;max-width:100%}
+#peopleHub .hv-nav{display:flex;flex-wrap:wrap;gap:6px;background:#063c34;padding:8px;border-radius:15px;margin:16px 0}
+#staffDesk #peopleHub .hv-nav button{background:transparent;border:none;color:#fff;padding:9px 16px}
+#staffDesk #peopleHub .hv-nav button:is(:hover,:focus-visible){background:#cff4df;color:#063c34}
+#peopleHub .hv-label{font-weight:650;margin:22px 0 12px;font-size:19px}
+#staffDesk #peopleHub .tx-summary{grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr))}
+#staffDesk #peopleHub .tx-summary strong{font-size:clamp(21px,2vw,29px);overflow-wrap:anywhere}
+#peopleHub :is(h2,h3)[id]{scroll-margin-top:48px;border-left:4px solid #008567;padding-left:12px;margin:30px 0 16px}
+#peopleHub .salarySlip{max-width:800px;margin:auto}
+#peopleHub .salarySlip>div{border-bottom:1px solid #e2eee9;padding:7px 10px;font-variant-numeric:tabular-nums}
+#peopleHub .salarySlip>div:last-of-type{background:#e2f7ed;font-weight:700}
+#peopleHub .sv-bars span{max-width:100%;white-space:normal}
+#peopleHub .sv-wheel li{flex-wrap:wrap}
+#peopleHub .sv article{min-width:0}
+@media(prefers-reduced-motion:no-preference){
+.hv-days rect:last-child{transform-origin:bottom;animation:hvBars .6s ease-out both}
+#peopleHub .tx-summary article{animation:svRise .4s ease-out both}
+#peopleHub .hv-nav button{transition:background .18s,color .18s}
+@keyframes hvBars{from{transform:scaleY(0)}}}

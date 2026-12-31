@@ -1,0 +1,22 @@
+#staffDesk #growthHub h2{font-size:clamp(24px,3vw,34px);letter-spacing:-.8px;margin:18px 0 6px}
+#staffDesk #growthHub .tx-summary{grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr))}
+#staffDesk #growthHub .tx-summary strong{font-size:clamp(21px,2vw,28px);overflow-wrap:anywhere}
+#staffDesk #growthHub form[data-op=filter],#growthHub table{background:white;border:1px solid #dce8e3;border-radius:16px;padding:14px}
+#staffDesk #growthHub form[data-op=filter] input{flex:1;min-width:140px}
+#staffDesk #growthHub :is(input,select,label){max-width:100%}
+#growthHub table{width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+#staffDesk #growthHub td button{background:#e5f7ef;color:#00634a;min-width:155px;text-align:left}
+#staffDesk #growthHub .mv-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));padding:17px;gap:16px;margin-top:18px;background:#063c34;border-radius:16px;color:#cbe9df;font-size:13px}
+.mv-strip strong{display:block;color:white;font-size:20px;margin-top:5px;overflow-wrap:anywhere}
+.mv .sv-wheel li{flex-wrap:wrap}
+.mv .sv-bars>div{margin:10px 0 18px}
+.mv-bars{display:flex;gap:7px;flex:1;align-items:flex-end;overflow:auto;padding:5px 0 14px}
+.mv-bars div{flex:1;min-width:46px;text-align:center;font-size:12px}
+.mv-bars b{font-size:11px;overflow-wrap:anywhere}
+.mv-bars svg{height:98px;display:block;width:65%;max-width:45px;margin:5px auto;border-radius:5px}
+.mv-bars span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#staffDesk #growthHub progress{accent-color:#008464;width:100%}
+@media(prefers-reduced-motion:no-preference){
+.mv-bars rect:last-child{transform-origin:bottom;animation:mvGrow .65s ease-out both}
+#growthHub .tx-summary article,.mv-strip{animation:svRise .4s ease-out both}
+@keyframes mvGrow{from{transform:scaleY(0)}}}

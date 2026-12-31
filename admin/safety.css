@@ -1,0 +1,11 @@
+.qs .ac-row i{background:linear-gradient(90deg,#00785d,#46be97)}
+.qs article:last-child .ac-row i{background:linear-gradient(90deg,#5347ad,#9790f2)}
+.qs .ac-mix p{margin:6px 0}
+.qs [data-rows]{overflow-x:auto}
+.qs form{display:flex;flex-wrap:wrap;gap:14px;align-items:end}
+.qs form label{display:grid;gap:6px;max-width:100%}
+.qs form select,.qs form input{min-width:0;max-width:100%}
+.qs [role=alert]{color:#ac283b}
+.qs [role=status]:not(:empty){padding:12px;background:#def8e8}
+.qs .ac-ring strong{font-size:21px}
+@media(prefers-reduced-motion:no-preference){.qs .ac-tabs button{transition:background .2s,transform .2s}.qs .ac-tabs button:hover{transform:translateY(-2px)}}

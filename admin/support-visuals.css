@@ -1,0 +1,18 @@
+#ticketHub .cs-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:14px;background:linear-gradient(110deg,#073c35,#00644e);padding:22px;border-radius:18px;color:#dcfff2;font-size:14px;margin:16px 0}
+#ticketHub .cs-strip strong{display:block;font-size:22px;color:white;margin-top:6px;font-variant-numeric:tabular-nums}
+#ticketHub .cs-focus{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+#ticketHub .cs-focus button:first-child,#ticketHub .cs-alert,#ticketHub button[value=escalate]{background:#fff1eb;color:#962e16;border-color:#edc4b7}
+#ticketHub form{display:flex;flex-wrap:wrap;gap:10px;background:white;padding:15px;border:1px solid #dce7e3;border-radius:16px;margin:14px 0}
+#ticketHub form>*{max-width:100%;min-width:0}
+#ticketHub textarea,#ticketHub input{flex:1 1 230px}
+#ticketHub table{width:100%;background:white}
+#ticketHub th{background:#eaf4f0;color:#214e45;text-align:left}
+#ticketHub td,#ticketHub th{padding:12px}
+#ticketHub .desk-card{overflow-wrap:anywhere;border-left:4px solid #008568}
+#ticketHub .desk-card.cs-alert{border-left-color:#cf5934}
+@media(prefers-reduced-motion:no-preference){
+ #ticketHub .cs-strip,#ticketHub .sv article,#ticketHub .desk-card{animation:csRise .36s ease-out}
+ #ticketHub .sv-bars rect:last-child{transform-origin:left;animation:csGrow .6s ease-out}
+ @keyframes csRise{from{opacity:0;transform:translateY(8px)}}
+ @keyframes csGrow{from{transform:scaleX(0)}}
+}
