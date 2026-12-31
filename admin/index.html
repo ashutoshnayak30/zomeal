@@ -59,7 +59,7 @@
 .qa-delivery{display:flex;gap:16px;flex-wrap:wrap}.qa-delivery label{flex:1 1 210px}
 #kitchenSaveError{color:#ab1232;font-weight:600}
 #manualWeek [hidden]{display:none!important}
-</style><style>@media(max-width:1150px){#lowWalletView .low-wallet-template{grid-template-columns:minmax(0,1fr)}.lead-controls,.change-controls,.lead-filters,.change-filters,.lead-heading,.change-heading,.lead-heading-actions{flex-wrap:wrap}.lead-controls>*,.change-controls>*,.low-wallet-template>*{min-width:0;max-width:100%;box-sizing:border-box}}</style></head>
+</style><style>@media(max-width:1150px){#lowWalletView .low-wallet-template{grid-template-columns:minmax(0,1fr)}.lead-controls,.change-controls,.lead-filters,.change-filters,.lead-heading,.change-heading,.lead-heading-actions{flex-wrap:wrap}.lead-controls>*,.change-controls>*,.low-wallet-template>*{min-width:0;max-width:100%;box-sizing:border-box}}</style><link href="guide.css" rel="stylesheet"><script src="guide.js"></script></head>
 <body>
   <div id="login" class="login-shell">
     <section class="login-art">
@@ -175,7 +175,7 @@
         </section>
 
         <section id="staffView" class="view hidden">
-          <div class="staff-heading"><div><h2>Admin users</h2><p class="muted">Invite staff and control access without sharing passwords.</p></div><button id="refreshStaff" class="edit-provider-button">↻ Refresh staff</button></div>
+          <div class="staff-heading"><div><p class="muted">Invite staff and control access without sharing passwords.</p></div><button id="refreshStaff" class="edit-provider-button">↻ Refresh staff</button></div>
           <form id="staffInviteForm" class="panel staff-invite">
             <label>Email address<input id="staffEmail" type="email" autocomplete="off" placeholder="name@zomeal.in" required></label>
             <label>Staff role<select id="staffRole"></select></label>
@@ -186,7 +186,7 @@
         </section>
 
         <section id="referralsView" class="view hidden">
-          <div class="staff-heading"><div><h2>Referral programme</h2><p class="muted">Set customer rewards and monitor verified referral conversions.</p></div><button id="refreshReferrals" class="edit-provider-button">↻ Refresh</button></div>
+          <div class="staff-heading"><div><p class="muted">Set customer rewards and monitor verified referral conversions.</p></div><button id="refreshReferrals" class="edit-provider-button">↻ Refresh</button></div>
           <div id="referralAdminNotice" class="staff-note">The first reward is issued after verified phone signup—not from an anonymous APK install. The second reward is issued after the first captured subscription.</div>
           <div id="referralStats" class="stat-grid referral-stats"></div>
           <form id="referralSettingsForm" class="panel referral-settings">
@@ -203,7 +203,7 @@
         </section>
 
         <section id="areasView" class="view hidden">
-          <div class="directory-head"><div><h2>Service areas</h2><p class="muted">Live coverage grouped by provider. Open a provider to manage its approved pincodes and other listing data.</p></div><button id="refreshAreas" class="edit-provider-button">↻ Refresh areas</button></div>
+          <div class="directory-head"><div><p class="muted">Live coverage grouped by provider. Open a provider to manage its approved pincodes and other listing data.</p></div><button id="refreshAreas" class="edit-provider-button">↻ Refresh areas</button></div>
           <section class="panel"><div class="directory-tools"><div class="input-search">⌕ <input id="areaSearch" placeholder="Search pincode, city or provider" /></div><select id="areaStatus"><option value="">All provider statuses</option><option>ACTIVE</option><option>PENDING_APPROVAL</option><option>DRAFT</option><option>SUSPENDED</option><option>INACTIVE</option></select></div><div id="areaList" class="directory-list"><div class="loading-row">Loading service areas…</div></div></section>
         </section>
 
@@ -215,7 +215,7 @@
           </section>
         </section>
         <section id="changesView" class="view hidden change-view">
-          <div class="change-heading"><div><h2>Provider change requests</h2><p>Review the complete replacement listing before anything becomes visible to customers.</p></div><button id="refreshChanges" class="primary">↻ Refresh requests</button></div>
+          <div class="change-heading"><div><p>Review the complete replacement listing before anything becomes visible to customers.</p></div><button id="refreshChanges" class="primary">↻ Refresh requests</button></div>
           <section class="panel change-controls"><div class="change-filters"><button class="active" data-status="PENDING">Pending</button><button data-status="APPROVED">Approved</button><button data-status="REJECTED">Rejected</button><button data-status="">All</button></div><div class="input-search">⌕ <input id="changeSearch" placeholder="Search provider"></div></section>
           <div class="review-safety"><b>Safe publishing</b><span>Approved customer data stays live until this entire request is accepted. Rejection never changes the current listing.</span></div>
           <section class="panel"><div id="changeRequestList" class="change-request-list"></div></section>

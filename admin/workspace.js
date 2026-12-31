@@ -12,7 +12,7 @@
  const reportButton=document.createElement('button');reportButton.innerHTML='<span>▥</span> Business reports';reportButton.dataset.view='business-report';
  nav.querySelector('[data-view=overview]').after(reportButton,accounts,payButton,notifications);
  const financeNav=nav.querySelector('[data-view=payouts]');financeNav.innerHTML='<span>₹</span> Provider settlements <b id="payoutNavCount">0</b>';
- function section(id,title,description){const el=document.createElement('section');el.id=id;el.className='view hidden';el.innerHTML=`<div class="workspace-head"><div><h2>${title}</h2><p>${description}</p></div></div>`;host.append(el);return el;}
+ function section(id,title,description){const el=document.createElement('section');el.id=id;el.className='view hidden';el.innerHTML=`<div class="workspace-head"><div><h2 hidden>${title}</h2><p>${description}</p></div></div>`;host.append(el);return el;}
  const pay=section('payment-registerView','Payments & transactions','Customer payment amounts, gateway references and current status. Production records only.');
  const report=section('business-reportView','CEO business report','Revenue, commission, marketplace activity and customer health in one place.');
  function controls(el,extra=''){el.insertAdjacentHTML('beforeend',`<form class="panel workspace-controls"><label>From · IST<input name="from" type="date" required></label><label>To · IST<input name="to" type="date" required></label>${extra}<button type="submit">Refresh</button></form><p class="workspace-status" role="status" aria-live="polite"></p>`);const f=el.querySelector('form');f.elements.from.value=today().slice(0,8)+'01';f.elements.to.value=today();return f;}

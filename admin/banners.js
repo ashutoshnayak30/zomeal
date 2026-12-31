@@ -1,7 +1,7 @@
 (() => {
   const api=window.ZomealAPI, nav=document.querySelector('#homeBannersNav'), dashboard=document.querySelector('#dashboard');
   const view=document.createElement('section');view.id='homeBannersView';view.className='view hidden';
-  view.innerHTML=`<div class="banner-heading"><div><h2>Home banners</h2><p>Upload artwork, choose where a tap goes, then publish to the users app.</p></div><button id="bannerRefresh">Refresh list</button></div>
+  view.innerHTML=`<div class="banner-heading"><div><p>Upload artwork, choose where a tap goes, then publish to the users app.</p></div><button id="bannerRefresh">Refresh list</button></div>
   <p class="banner-notice">Published changes appear within about 30 seconds while Home is open, or when customers reopen the app. The new banner-enabled APK is required once. Upload public marketing images only.</p>
   <div class="banner-layout"><form id="bannerForm" class="panel banner-editor">
   <h3 id="bannerEditorTitle">New banner</h3>

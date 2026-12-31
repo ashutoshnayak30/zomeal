@@ -26,7 +26,7 @@
  return '<tr><td>'+esc(x.name)+'</td><td>'+n+'</td><td>'+d+'</td><td class="'+(team&&x.late?'ld-hot':'')+'">'+(team?x.late:x.customers)+'</td><td>'+(n?'<progress value="'+d+'" max="'+n+'"></progress> ':'')+pct(d,n)+'</td></tr>'
  }).join('')+'</tbody></table></div>'+(rows.length?'':'No active kitchens.')
  }
- function render({history:h,kitchens,teams,risks},demo){
+ function render({history:h,kitchens,teams,risks},demo){teams??=[];kitchens??=[];
  const m=h.at(-1),prev=h.at(-2),total=sum(teams,'total'),done=sum(teams,'done'),late=sum(teams,'late'),planned=sum(kitchens,'planned')
  const cards=[['Recorded revenue',money(m.revenue)],['Operating result',money(m.profit)],['Operating margin',m.revenue>0&&m.profit!=null?pct(m.profit,m.revenue):'—'],['Net cash burn',money(m.burn)],['Customers served',m.customers]]
  const complete=h.slice(-4,-1),avg=complete.every(x=>x.burn!=null)?Math.round(sum(complete,'burn')/3):null

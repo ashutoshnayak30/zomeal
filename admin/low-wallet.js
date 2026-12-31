@@ -1,7 +1,7 @@
 (() => {
   const api=window.ZomealAPI,nav=document.querySelector('#lowWalletNav'),dashboard=document.querySelector('#dashboard');
   const view=document.createElement('section');view.id='lowWalletView';view.className='view hidden';
-  view.innerHTML=`<div class="low-wallet-head"><div><h2>Low wallet follow-ups</h2><p>Customers below ₹500 who may need help recharging before their next meal.</p></div><button id="notifyAllLowWallet" class="primary">Notify all low-wallet users</button></div>
+  view.innerHTML=`<div class="low-wallet-head"><div><p>Customers below ₹500 who may need help recharging before their next meal.</p></div><button id="notifyAllLowWallet" class="primary">Notify all low-wallet users</button></div>
     <section class="panel low-wallet-template"><div><label for="lowWalletPushTitle">Notification title</label><input id="lowWalletPushTitle" maxlength="100" value="Please recharge your Zomeal Wallet"></div><div><label for="lowWalletPushMessage">Notification message</label><textarea id="lowWalletPushMessage" maxlength="500" rows="3">Your wallet balance is below ₹500. Recharge now to prevent your meal subscription from being paused.</textarea></div><small>Edit this message before sending. The same text is saved in the customer’s in-app notification feed and delivered as a push notification.</small></section>
     <section class="panel low-wallet-tools"><div class="input-search">⌕ <input id="lowWalletSearch" type="search" placeholder="Search name, phone or user ID"></div><button id="refreshLowWallet">↻ Refresh</button></section>
     <div id="lowWalletSummary" class="account-notice" role="status" aria-live="polite">Loading low-wallet customers…</div><section id="lowWalletList" class="low-wallet-list"></section>`;

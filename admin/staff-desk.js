@@ -107,6 +107,7 @@ window.StaffDesk=(()=>{
    expose();
    if(session.super){
 home();
+     window.ZomealGuide.mount(el.querySelector('.desk-head'),null,true);
      $('#discountDesk').onclick=async()=>{
        const turn=++epoch;
        frame('Checkout discounts',`<form class="desk-card" id="feeForm">
@@ -271,17 +272,17 @@ home();
    if(department==='HR'){
      layout.classList.add('sv-sales');
      layout.querySelector('h1').textContent=d.manage?'HR team overview':'My HR work';
-     layout.querySelector('nav strong').after($('#hrOpen'));
+     const action=layout.querySelector('#hrOpen');if(action)layout.querySelector('nav strong').after(action);
    }
    if(department==='Customer support'){
      layout.classList.add('sv-sales');
      layout.querySelector('h1').textContent=d.manage?'Customer support overview':'My support overview';
-     layout.querySelector('nav strong').after($('#supportOpen'));
+     const action=layout.querySelector('#supportOpen');if(action)layout.querySelector('nav strong').after(action);
    }
    if(department==='Marketing'){
      layout.classList.add('sv-sales');
      layout.querySelector('h1').textContent=d.manage?'Marketing team overview':'My marketing overview';
-     layout.querySelector('nav strong').after($('#growthOpen'));
+     const action=layout.querySelector('#growthOpen');if(action)layout.querySelector('nav strong').after(action);
    }
    if(department==='Accounts')window.AccountsDesk(layout,scope,d.today,d.super||d.manage,current);
    if(department==='Quality & safety')window.SafetyDesk(layout,scope,d.today,d.super||d.manage);
@@ -315,6 +316,7 @@ home();
      }
    };
    workCounts(tasks);
+   window.ZomealGuide.mount(el.querySelector('.desk-head'),tab,d.super);
    let busyCounts=false;
    async function refreshCounts(poll){
      if(document.hidden||busyCounts||!layout.isConnected)return;

@@ -52,7 +52,7 @@
  try{
  if(calling){
  const d=await rpc('sales_workspace','list',{department:dept,page:0,day:today})
- const people=d.people.filter(p=>!owner||p.id===owner)
+ const people=(d.people??[]).filter(p=>!owner||p.id===owner)
  const sum=k=>people.reduce((s,p)=>s+Number(p[k]||0),0)
  box.innerHTML=cards([['Logged calls',sum('calls')],['Connected',sum('connected')],['Due now',sum('due')],['Verified wins',sum('wins')]])+'<small>Staff-reported calls · current follow-ups · independent of task status</small>'
  }else{
