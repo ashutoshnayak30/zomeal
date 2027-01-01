@@ -20,5 +20,19 @@
 .zg footer{border-top:1px solid #dfebe7}
 .zg em{font-style:normal;font-variant-numeric:tabular-nums}
 .zg footer button:last-child{background:#00694f;color:white;padding-inline:23px}
+#dashboard .sidebar-foot{background:#073e35;color:white}
+.directory-row>div:nth-of-type(2){min-width:0;overflow-wrap:anywhere}
+@media(max-width:1000px){
+  #directoryList .directory-row{grid-template-columns:44px minmax(0,1fr) auto;gap:8px}
+  #directoryList .directory-row>div:nth-of-type(2){display:block}
+  #directoryList .directory-row .state-chip{grid-column:2;grid-row:2;justify-self:start;white-space:normal;max-width:100%;overflow-wrap:anywhere}
+  #directoryList .directory-row .review{grid-column:3;grid-row:1/3}
+}
+@media(max-width:480px){
+  #directoryList .directory-row{grid-template-columns:minmax(0,1fr) auto;padding:12px}
+  #directoryList .directory-row .provider-mark{display:none}
+  #directoryList .directory-row .state-chip{grid-column:1}
+  #directoryList .directory-row .review{grid-column:2}
+}
 
 #queueView [hidden],.workspace-head h2[hidden],#approveProvider[hidden],#rejectProvider[hidden]{display:none!important}
