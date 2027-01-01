@@ -102,6 +102,13 @@ window.StaffDesk=(()=>{
      if(!session.super&&!session.assignments.length)throw Error('No active position. Ask your administrator to assign one.');
    }catch(e){
      if(turn!==epoch)return;
+     if(e.retrySession){
+       expose();
+       frame('Access check','<section class="desk-card"><p role="alert">Unable to verify your workspace. Check your connection and try again shortly.</p><button class="primary" id="sessionRetry">Retry access check</button></section>');
+       $('#deskSwitch').hidden=true;
+       $('#sessionRetry').onclick=()=>start().catch(error=>showToast(error.message));
+       return;
+     }
      window.ZomealAPI.logout();el.classList.add('hidden');document.querySelector('#login').classList.remove('hidden');throw e;
    }
    expose();

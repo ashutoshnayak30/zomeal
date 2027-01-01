@@ -1,5 +1,13 @@
 window.ZomealAPI=(()=>{const c=window.ZOMEAL_CONFIG||{},configured=c.supabaseAnonKey&&!c.supabaseAnonKey.startsWith('YOUR_');let token=null;
-async function request(path,{method='GET',body,auth=true}={}){const headers={apikey:c.supabaseAnonKey,'Content-Type':'application/json'};if(auth&&token)headers.Authorization=`Bearer ${token}`;const r=await fetch(`${c.supabaseUrl}${path}`,{method,headers,body:body?JSON.stringify(body):undefined});if(!r.ok){
+async function request(path,{method='GET',body,auth=true}={}){const headers={apikey:c.supabaseAnonKey,'Content-Type':'application/json'};if(auth&&token)headers.Authorization=`Bearer ${token}`;
+ const sessionCheck=path==='/rest/v1/rpc/staff_workspace'&&body?.op==='session';
+ let r;
+ try{r=await fetch(`${c.supabaseUrl}${path}`,{method,headers,body:body?JSON.stringify(body):undefined})}
+ catch(error){if(sessionCheck)throw Object.assign(Error('Workspace unavailable.'),{retrySession:true});throw error}
+ if(!r.ok){
+ if(sessionCheck&&(r.status===408||r.status===429||r.status>=500)){
+   throw Object.assign(Error('Workspace temporarily unavailable.'),{retrySession:true});
+ }
  const problem=await r.json().catch(()=>({}));
  if(r.status===429){
    const delay=Number(r.headers.get('Retry-After'));
