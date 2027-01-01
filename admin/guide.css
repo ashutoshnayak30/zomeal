@@ -36,3 +36,22 @@
 }
 
 #queueView [hidden],.workspace-head h2[hidden],#approveProvider[hidden],#rejectProvider[hidden]{display:none!important}
+#providerDetailView[aria-busy] > :not(.detail-heading),
+#providerDetailView[aria-busy] .detail-actions {display:none!important}
+#providerDetailView[aria-busy]::after {content:"Loading provider…";display:block;padding:1rem;color:#365d54}
+#providerDetailView[aria-busy="false"]::after {content:"Could not load provider. Go back and open the profile again."}
+@media(max-width:1000px){
+  #providerDetailView .detail-heading{flex-direction:column;align-items:flex-start;gap:12px}
+  #providerDetailView .detail-actions{display:flex;flex-wrap:wrap;gap:8px}
+}
+:is(#dashboard,#staffDesk) button:focus-visible{outline:3px solid #d99224;outline-offset:3px}
+@media(hover:hover) and (pointer:fine){
+  :is(#dashboard,#staffDesk) button:enabled:hover{filter:brightness(.96);box-shadow:0 0 0 2px #51baa48c}
+  #dashboard .directory-row:hover,#staffDesk tbody tr:hover{background-color:#effaf5}
+}
+@media(prefers-reduced-motion:no-preference){
+  :is(#dashboard,#staffDesk) button{transition:box-shadow .16s ease,filter .16s ease,background-color .16s ease}
+  #dashboard .directory-row,#staffDesk tbody tr{transition:background-color .18s ease}
+  #dashboard .view:not(.hidden),#staffDesk .desk-layout{animation:zomealReveal .18s ease-out}
+  @keyframes zomealReveal{from{opacity:.78}to{opacity:1}}
+}
